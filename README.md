@@ -35,13 +35,13 @@ Sample selection, a short citation observation window, sensitivity to extreme ob
 
 ## Full report and reproducibility
 
-[Read the full group report (PDF, member details removed)](report.pdf) or [view the original analysis source (R Markdown, privacy-safe and format-adapted)](analysis.Rmd). The public landing page is a static presentation of the submitted findings, not a fresh execution of the original analysis. No licensed source data are included.
+[Read the full group report (PDF, member details removed)](report.pdf) or [view the original analysis source (R Markdown, privacy-safe and format-adapted)](analysis.Rmd). The public landing page is the HTML knitted from the original analysis, with member details removed. Ten tables that did not render in HTML were reproduced as images from the submitted PDF, without recalculation. No licensed source data are included.
 
 
 ### Reproducibility and HTML rendering
 
 - `analysis.Rmd` contains the submitted H1–H3, combined analysis and data-cleaning appendix. Member details were removed, WRDS credential placeholders were replaced with environment variables, and table output format was made conditional on PDF/HTML. Research calculations, model specifications and data-cleaning logic were not intentionally changed.
-- `index.html` is the static portfolio report based on the submitted findings; `portfolio-summary.Rmd` is its summary source. The full submitted output is available as `report.pdf`.
+- `index.html` is the updated knitted report, with ten missing tables reproduced from the submitted PDF for HTML compatibility. `portfolio-summary.Rmd` is an optional standalone research summary, not the source of the updated landing page. The full submitted output is available as `report.pdf`.
 - To rerun the original analysis, use a local RStudio environment with authorized access to the required WRDS data and the original derived files (`master_filtered.rds`, `patent_pool.rds`, `patentscitations.rds`). The data-cleaning appendix is disabled for execution in the submitted source; run the appropriate preparation steps separately if required. The code also uses tidyverse, DBI, RPostgres, dbplyr, lubridate, zoo, stargazer, knitr, kableExtra and broom.
 - With the data and packages available locally, attempt `rmarkdown::render("analysis.Rmd", output_format = "html_document", output_file = "index.html")` in a separate local folder. Review the rendered tables and charts before replacing the public `index.html`. HTML compatibility changes have not been executed or verified against the licensed data. Do not upload any source or derived licensed datasets, credentials, or local caches.
 
