@@ -1,0 +1,2794 @@
+---
+title: "Corporate Innovation and Stock Returns"
+subtitle: "ACCT3112 Final Group Project"
+author: "ACCT3112 group research project"
+date: "1 December 2026"
+output:
+  pdf_document:
+    toc: true
+    toc_depth: 3
+    number_sections: false
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: false
+    self_contained: true
+classoption: titlepage
+---
+\newpage
+# Introduction
+
+Innovation plays an important role in enabling firms to achieve sustainable growth and maintain competitive advantages. Through research and development (R&D) and technological advancement, firms can improve productivity, strengthen their market positions and generate economic value. However, whether financial markets efficiently incorporate innovation-related information into stock prices remains an important question. If investors underreact to corporate innovation, publicly available innovation information may contain predictive information about future stock returns.
+
+This study examines the relationship between corporate innovation and future stock returns among publicly listed U.S. firms. Using patent, accounting and stock return data obtained from Wharton Research Data Services (WRDS), including the US Patents, Compustat and CRSP databases, we investigate whether different dimensions of corporate innovation are associated with subsequent abnormal stock returns. Corporate innovation is examined across three dimensions: patent quantity, patent quality and R&D intensity.
+
+First, we examine patent quantity, measured by the number of patents granted to a firm during its fiscal period, to determine whether firms with greater innovative output earn higher subsequent stock returns. Second, we investigate patent quality, measured by the average number of eligible forward citations received per patent, to assess whether early observable patent influence provides incremental predictive information beyond patent quantity. Third, we examine whether R&D intensity, measured as R&D expenditure relative to total assets, strengthens the relationship between patent activity and future abnormal stock returns.
+
+We employ descriptive statistics, portfolio sorting and regression analysis to test these hypotheses. Future stock performance is primarily measured using 12-month cumulative abnormal returns (CAR), with formation timings of one and four months after fiscal year-end examined in H1. The remaining analyses adopt the four-month formation lag to allow time for annual financial information to become publicly available. Additional robustness checks and alternative regression specifications are employed to assess the stability of the findings.
+
+Finally, a combined analysis incorporates all three dimensions of corporate innovation into a common regression framework, allowing their incremental explanatory power to be evaluated using a consistent sample.
+
+The objective of this study is to identify which dimensions of corporate innovation provide the most consistent information about subsequent abnormal stock returns. By distinguishing innovation output, technological influence and research investment, this study contributes to understanding the relationship between corporate innovation and financial market outcomes, while providing insights into the potential investment relevance of publicly available innovation information.
+
+Future stock performance is measured using 12-month cumulative abnormal returns (CAR), calculated by summing the differences between monthly stock returns and the corresponding CRSP value-weighted market returns. The market return serves as a benchmark to evaluate whether firms outperform or underperform the overall market, rather than simply benefiting from favourable market conditions.
+
+The primary return measurement window begins in the fourth month following the fiscal year-end, allowing approximately three months for annual financial information to become publicly available. This approach helps mitigate potential look-ahead bias by reducing the likelihood of incorporating information that was unavailable to investors at the time of portfolio formation. An alternative return measurement window beginning in the first month following the fiscal year-end is also examined under H1 to assess whether the patent–return relationship is sensitive to portfolio formation timing. The fourth-month specification is consistently adopted in H2, H3 and the combined analysis to ensure methodological consistency.
+
+\newpage
+# Data Cleaning Challenges
+## Challenge 1: Multiple Patent Assignees and Firm Identification
+
+The patent dataset contains both corporate and individual assignees, whereas the patent linking table only provides GVKEYs for identifiable firms. For example, a patent assigned to two corporations and one individual may contain three records in the patent dataset but only two in the linking table, **without specifying which GVKEY corresponds to each assignee.** Combined with inconsistent company names across databases, direct matching based solely on patent numbers could result in incorrect patent assignments.
+
+To address this issue, single-assignee patents were matched first to construct a **company name–GVKEY dictionary**. Multiple-assignee patents were subsequently matched using this dictionary and validated against the original linking table. Historical linking periods were considered, and duplicate patent–GVKEY combinations were removed to prevent double counting.
+
+## Challenge 2: Fiscal Period Alignment and Stock Return Construction
+
+Differences in fiscal year-end dates and reporting periods complicated the allocation of patents to corresponding accounting periods. To ensure comparability across firms, patents were counted according to their grant dates within actual fiscal periods rather than calendar years or reported fiscal year labels.
+
+Changes in fiscal year-end dates could also create overlapping months and irregular reporting periods. **Affected firm-period observations were excluded to prevent double counting and maintain a consistent annual patent measurement period.** Compustat and CRSP observations were subsequently aligned using historical identifier relationships. Twelve-month raw and abnormal returns were calculated under both immediate and four-month-lagged formation approaches.
+
+## Challenge 3: Unmatched Observations and Sample Selection
+
+Of the 1,464,234 patent–firm pairs in the initial patent pool, 701,739 (47.93%) could not be matched to the fiscal-period dataset. Further investigation identified 624,299 observations with GVKEYs absent from the combined Compustat–CRSP dataset, while the remaining 77,440 observations could not be assigned to corresponding fiscal periods. **These observations were excluded, potentially introducing sample selection bias.**
+
+## Challenge 4: Identifying Zero-Patent Firm-Year Observations
+
+Firm-year observations with zero observed patents constitute an economically meaningful benchmark for evaluating the relationship between patent activity and future stock returns. Excluding these observations would remove this benchmark and potentially introduce sample selection bias.
+
+Aggregated patent counts were therefore merged with the complete Compustat–CRSP firm-period dataset using a left join. **Firm-year observations without matched patents were assigned a patent count of zero by replacing the corresponding `NA` values.** This approach enables comparisons between firm-year observations with and without observed patent activity.
+
+\newpage
+# Hypothesis 1 - Patent Quantity and Future Stock Returns
+
+**H1: Firms with a higher number of patents granted during a fiscal year earn higher subsequent stock returns.**
+
+Patent quantity serves as a proxy for corporate innovative output. Firms with greater innovative output may achieve stronger competitive advantages, improve operational efficiency, and generate higher future profitability.
+
+However, investors may not immediately recognize the economic value of newly granted patents due to uncertainty surrounding their commercial potential. If the market underreacts to corporate innovation, firms with greater patent output may subsequently experience higher stock returns as the value of their innovations becomes more apparent.
+
+To test this hypothesis, we measure patent quantity as the number of patents granted to each firm during its fiscal period and examine its relationship with subsequent 12-month cumulative abnormal returns (CAR). The CRSP value-weighted market return is adopted as the benchmark to evaluate whether firms outperform or underperform the overall market. Returns are measured beginning one month and four months after the fiscal year-end to examine whether the relationship is sensitive to portfolio formation timing. This will also continues in following hypotheses.
+
+We employ portfolio sorting and regression analysis to examine whether firms with greater patent output earn higher future returns, both before and after controlling for firm-specific characteristics.
+
+
+```{r h1_setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(DBI)
+library(RPostgres)
+library(dbplyr)
+library(lubridate)
+library(zoo)
+library(stargazer)
+library(knitr)
+library(kableExtra)
+
+# Output-format helpers for the public HTML version (no changes to analysis).
+report_column_names <- function(x, align = "c") {
+  if (knitr::is_html_output()) gsub("\n", " ", x, fixed = TRUE)
+  else kableExtra::linebreak(x, align = align)
+}
+```
+
+```{r, include=FALSE}
+master_filtered <- readRDS("master_filtered.rds")
+```
+
+## H1.1 Sampling
+
+The sample comprises firm-period observations with fiscal periods fully covered by the patent dataset from 2011 to 2019.
+
+To ensure comparability in patent counts across firms, only regular fiscal periods of 365 or 366 days are retained, accommodating normal years and leap years. Irregular fiscal periods are excluded without removing other eligible observations of the same firm, resulting in an unbalanced panel.
+
+Observations with zero matched patents are retained to facilitate comparisons between firms with and without recorded patent output.
+
+```{r, echo=FALSE}
+sample_h1 <- master_filtered %>%
+  filter(
+    regular_period == TRUE
+  )
+```
+
+## H1.2 - Descriptive Statistics
+### H1.2.1	Annual Patent Distribution
+```{r, echo=FALSE}
+annual_patent_stats_h1 <- sample_h1 %>%
+  group_by(fyear) %>%
+  summarise(
+    Observations = n(),
+    Total_Patents = sum(patent_count),
+    Mean = mean(patent_count),
+    Median = median(patent_count),
+    SD = sd(patent_count),
+    Zero_Patents = sum(patent_count == 0),
+    Positive_Patents = sum(patent_count > 0),
+    Zero_P = mean(patent_count == 0) * 100
+  )
+
+kable(
+  annual_patent_stats_h1,
+  digits = 2,
+  align = "c",
+  caption = "Annual Distribution of Patent Counts",
+   col.names = 
+    c(
+      "Year",
+      "Observations",
+      "Total_Patents",
+      "Mean",
+      "Median",
+      "SD",
+      "Zero_Patents",
+      "Positive_Patents",
+      "Zero_Percent"
+    )
+)
+```
+
+The sample comprises 60,845 firm-year observations across 10,674 firms. Patent counts are highly right-skewed, with a mean of 12.09, a median of zero, and a maximum of 9,092. Approximately 75.24% of observations have zero matched patents, with similar patterns observed across fiscal years.
+
+## H1.3 - Portfolio Analysis
+### H1.3.1 Portfolio formation (D0 + Q1–Q5)
+```{r, echo = FALSE}
+patent_breakpoints_h1 <- sample_h1 %>%
+  filter(patent_count > 0) %>%
+  group_by(fyear) %>%
+  summarise(
+    P20 = quantile(patent_count, 0.20),
+    P40 = quantile(patent_count, 0.40),
+    P60 = quantile(patent_count, 0.60),
+    P80 = quantile(patent_count, 0.80)
+  ) %>% 
+  ungroup()
+
+portfolio_h1 <- sample_h1 %>%
+  left_join(patent_breakpoints_h1, by = "fyear") %>%
+  mutate(
+  Portfolio = case_when(
+      patent_count == 0   ~ "D0",
+      patent_count <= P20 ~ "Q1",
+      patent_count <= P40 ~ "Q2",
+      patent_count <= P60 ~ "Q3",
+      patent_count <= P80 ~ "Q4",
+      patent_count > P80  ~ "Q5"
+    )
+  )
+
+portfolio_h1 %>%
+  group_by(Portfolio) %>%
+  summarise(
+    Observations = n(),
+    Mean_Patents = mean(patent_count),
+    Median_Patents = median(patent_count),
+    Min_Patents = min(patent_count),
+    Max_Patents = max(patent_count)
+  ) %>% 
+  ungroup() %>% 
+  kable(
+    digits = 2,
+    align = "c",
+    caption = "Patent Portfolio Characteristics"
+  )
+```
+
+Conventional decile sorting would arbitrarily distribute identical zero-patent observations across multiple portfolios, while excluding them would introduce sample selection bias relative to the intended full-sample analysis. Therefore, zero-patent observations form a separate benchmark portfolio (D0), while positive-patent observations are ranked within each fiscal year to examine the relationship between patent quantity and subsequent stock returns.
+
+### H1.3.2 Portfolio Return Analysis
+```{r, echo = FALSE}
+annual_portfolio_returns_h1 <- portfolio_h1 %>%
+  group_by(fyear, Portfolio) %>%
+  summarise(
+    Observations = n(),
+    Mean_Patents = mean(patent_count),
+    Immediate_Return = mean(immediate_return, na.rm = TRUE),
+    Immediate_CAR = mean(immediate_car, na.rm = TRUE),
+    Lagged_Return = mean(lagged_return, na.rm = TRUE),
+    Lagged_CAR = mean(lagged_car, na.rm = TRUE),
+    .groups = "drop"
+  ) %>% 
+  ungroup()
+
+portfolio_returns_h1 <- annual_portfolio_returns_h1 %>%
+  group_by(Portfolio) %>%
+  summarise(
+    Observations = sum(Observations),
+    Mean_Patents = mean(Mean_Patents),
+    Immediate_Return = mean(Immediate_Return, na.rm = TRUE) * 100,
+    Immediate_CAR = mean(Immediate_CAR, na.rm = TRUE) * 100,
+    Lagged_Return = mean(Lagged_Return, na.rm = TRUE) * 100,
+    Lagged_CAR = mean(Lagged_CAR, na.rm = TRUE) * 100,
+    .groups = "drop"
+  ) 
+
+kable(
+  portfolio_returns_h1,
+  format = if (knitr::is_html_output()) "html" else "latex",
+  booktabs = TRUE,
+  linesep = "",
+  digits = 2,
+  align = "c",
+  escape = FALSE,
+  col.names = report_column_names(
+    c(
+      "Portfolio",
+      "Observations",
+      "Mean\nPatents",
+      "Mean\nRaw Return (+1M)",
+      "Mean\n CAR (+1M)",
+      "Mean\nRaw Return (+4M)",
+      "Mean\nCAR (+4M)"
+    ),
+    align = "c"
+  ),
+  caption = "Average Future 12-Month Returns by Patent Portfolio"
+) %>%
+  kable_styling(
+    latex_options = "HOLD_position")
+```
+
+### H1.3.3 Portfolio Return Visualization
+```{r, echo = FALSE}
+portfolio_returns_h1 %>%
+  pivot_longer(
+    cols = c(Immediate_CAR, Lagged_CAR),
+    names_to = "Return_Type",
+    values_to = "Return"
+  ) %>%
+  mutate(
+    Timing = if_else(
+      grepl("Immediate", Return_Type),
+      "CAR +1M",
+      "CAR +4M"
+    )
+  ) %>%
+  ggplot(aes(
+    x = Portfolio,
+    y = Return,
+    colour = Timing,
+    group = Timing
+  )) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "Future Abnormal Returns by Patent Portfolio",
+    x = "Patent Portfolio",
+    y = "Mean 12-Month CAR (%)",
+    colour = NULL
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    plot.title = element_text(hjust = 0.5)
+  )
+```
+
+Table 3 reports average portfolio returns calculated by first computing mean returns within each fiscal year and subsequently averaging them across years, assigning equal weight to each year. The table and the corresponding figure reveal a generally positive relationship between annual patent counts and subsequent stock returns. Both immediate raw and abnormal returns exhibit a monotonic upward pattern, whereas lagged returns (+4M) demonstrate a similar but less consistent trend.
+
+The highest-patent portfolio (Q5) outperforms the zero-patent benchmark (D0) by 8.59 and 8.48 percentage points in immediate and lagged abnormal returns, respectively. Among positive-patent portfolios, Q5 also outperforms Q1 by 5.71 and 4.56 percentage points, respectively.
+
+Overall, these findings provide preliminary descriptive evidence supporting H1. The statistical significance of these return differences is examined in the subsequent regression analysis.
+
+## H1.4 — Regression Analysis
+### H1.4.1 Portfolio Regression
+```{r, echo=FALSE}
+portfolio_h1 <- portfolio_h1 %>%
+  mutate(
+    Portfolio = relevel(factor(Portfolio), ref = "D0")
+  )
+
+b1_h1 <- lm(immediate_car ~ Portfolio,
+         data = portfolio_h1)
+
+b2_h1 <- lm(immediate_car ~ Portfolio + factor(fyear),
+         data = portfolio_h1)
+  
+b3_h1 <- lm(lagged_car ~ Portfolio,
+         data = portfolio_h1)
+
+b4_h1 <- lm(lagged_car ~ Portfolio + factor(fyear),
+         data = portfolio_h1)
+```
+
+```{r, results='asis', echo=FALSE}
+stargazer(
+  b1_h1, b2_h1, b3_h1, b4_h1,
+  type = if (knitr::is_html_output()) "html" else "latex",
+  title = "Portfolio Regression with D0 as Benchmark",
+  dep.var.labels = c(
+    "CAR (+1M)",
+    "CAR (+4M)"
+  ),
+  digits = 4,
+  font.size = "scriptsize",
+  column.sep.width = "3pt",
+  table.placement = "H",
+  header = FALSE,
+  omit = "factor",
+  add.lines = list(
+  c("Year Fixed Effects", "No", "Yes", "No", "Yes")
+)
+)
+```
+Table 4 examines whether firms with positive patent counts significantly outperform the zero-patent benchmark (D0), both before and after controlling for fiscal-year effects.
+
+Across all four models, the portfolio coefficients remain positive and statistically significant at the 1% level. The return advantage generally increases with patent counts, although the relationship is not strictly monotonic for lagged abnormal returns.
+
+After incorporating year fixed effects (column 2 and 4), the estimated coefficients remain largely unchanged. In particular, the abnormal return advantage of Q5 over D0 increases slightly from 8.51 to 8.58 percentage points for CAR (+4M). This suggests that the positive relationship between patent quantity and subsequent stock returns is not primarily driven by differences in annual economic conditions.
+
+Although the inclusion of year fixed effects improves the R-squared values, the overall explanatory power remains relatively low. Nevertheless, the stability and statistical significance of the portfolio coefficients provide further support for H1. Other firm-specific characteristics, particularly firm size, may influence the observed relationship, motivating further regression analysis.
+
+### H1.4.2 Simple linear regression
+
+This model examines the linear relationship between patent quantity and subsequent abnormal stock returns. The regression is expressed as follows:
+
+$$
+CAR_{i,t} = \alpha + \beta PatentCount_{i,t} + \epsilon_{i,t}
+$$
+
+```{r, echo=FALSE}
+
+s1_h1 <- lm(
+  immediate_car ~ patent_count,
+  data = sample_h1
+)
+
+s2_h1 <- lm(
+  lagged_car ~ patent_count,
+  data = sample_h1
+)
+```
+
+```{r, results='asis', echo = FALSE}
+stargazer(
+  s1_h1, s2_h1,
+  type = if (knitr::is_html_output()) "html" else "latex",
+  title = "Simple Linear Regression of Patent Counts on Future Returns",
+ dep.var.labels = c(
+    "CAR (+1M)",
+    "CAR (+4M)"
+  ),
+  covariate.labels = "Patent Count",
+  digits = 4,
+  font.size = "scriptsize",
+  column.sep.width = "3pt",
+  no.space = TRUE,
+  header = FALSE,
+ table.placement = "H"
+ 
+)
+```
+
+
+The coefficients of patent count from Table 5 are positive under both formation timings but are statistically significant only at the 10% level, providing relatively weak evidence supporting H1. Furthermore, the extremely low R-squared values indicate that the linear specification has limited explanatory power.
+
+Compared with the stronger results obtained from the portfolio analysis, these findings suggest that a strictly linear specification may not adequately capture the relationship between patent quantity and future returns. Given the highly right-skewed distribution of patent counts and the potential influence of extreme observations, a logarithmic transformation is introduced in the subsequent analysis.
+
+### H1.4.3 Log-transformed patent counts
+
+Patent counts are highly right-skewed, with a median of zero and a maximum of 9,092 patents. A logarithmic transformation reduces the influence of extremely large patent counts and allows for a diminishing marginal relationship.
+
+log(1 + patent_count) is used instead of log(patent_count) to retain zero-patent observations. The regression is expressed as follows:
+
+$$
+CAR_{i,t} = \alpha + \beta \ln(1+PatentCount_{i,t}) + \epsilon_{i,t}
+$$
+
+```{r, echo=FALSE}
+sample_h1 <- sample_h1 %>%
+  mutate(
+  log_patent_count = log(1 + patent_count)
+)
+
+l1_h1 <- lm(
+  immediate_car ~ log_patent_count,
+  data = sample_h1
+)
+
+l2_h1 <- lm(
+  lagged_car ~ log_patent_count,
+  data = sample_h1
+)
+```
+
+```{r, results='asis', echo=FALSE}
+stargazer(
+  l1_h1, l2_h1,
+  type = if (knitr::is_html_output()) "html" else "latex",
+  title = "Log-transformed Patent Count Regression",
+  dep.var.labels = c(
+    "CAR (+1M)",
+    "CAR (+4M)"
+  ),
+  covariate.labels = c(
+    "Log(1 + Patent Count)",
+    "Constant"
+  ),
+  digits = 4,
+  font.size = "scriptsize",
+  column.sep.width = "3pt",
+  no.space = TRUE,
+  header = FALSE,
+  table.placement = "H"
+  
+)
+```
+
+Compared with the original patent count regressions, the logarithmic specification produces substantially stronger results. The coefficients of log-transformed patent counts are positive and statistically significant at the 1% level across all four return measures, accompanied by improvements in R-squared.
+
+These findings suggest that the relationship between patent quantity and subsequent stock returns is better captured by a logarithmic rather than a strictly linear specification. This is consistent with the portfolio results, where return differences become relatively modest at higher levels of patent output.
+
+Overall, the logarithmic regressions provide further support for H1. However, firm-specific characteristics may influence both patent output and stock returns, motivating the inclusion of control variables in the subsequent multiple regression analysis.
+
+### H1.4.4 Multiple regression with control variables
+```{r, include=FALSE}
+sample_h1 %>%
+  summarise(
+    across(
+      c(marketcap, at, ni, ceq),
+      list(
+        Missing = ~ sum(is.na(.x)),
+        Missing_Pct = ~ mean(is.na(.x)) * 100
+      )
+    )
+  ) %>%
+  pivot_longer(
+    everything(),
+    names_to = c("Variable", ".value"),
+    names_pattern = "(.*?)_(Missing_Pct|Missing)$"
+  ) 
+```
+
+```{r, include = FALSE}
+sample_h1 %>%
+  summarise(
+    Total = n(),
+    Missing_Assets = sum(is.na(at)),
+    Missing_NI = sum(is.na(ni)),
+    Missing_CEQ = sum(is.na(ceq)),
+    Missing_All_Three = sum(
+      is.na(at) & is.na(ni) & is.na(ceq)
+    ),
+    Missing_At_Least_One = sum(
+      is.na(at) | is.na(ni) | is.na(ceq)
+    ),
+    Complete_Accounting = sum(
+      !is.na(at) & !is.na(ni) & !is.na(ceq)
+    )
+  ) %>%
+  pivot_longer(
+    everything(),
+    names_to = "Category",
+    values_to = "Observations"
+  )
+```
+
+```{r, include = FALSE}
+sample_h1 %>%
+  mutate(
+    Accounting_Available =
+      !is.na(at) & !is.na(ni) & !is.na(ceq)
+  ) %>%
+  group_by(Accounting_Available) %>%
+  summarise(
+    Observations = n(),
+    Mean_Patents = mean(patent_count),
+    Median_Patents = median(patent_count),
+    Zero_Patent_Pct = mean(patent_count == 0) * 100,
+    Mean_Market_Cap = mean(marketcap, na.rm = TRUE),
+    Median_Market_Cap = median(marketcap, na.rm = TRUE),
+    Mean_Immediate_CAR = mean(immediate_car, na.rm = TRUE) * 100,
+    Mean_Lagged_CAR = mean(lagged_car, na.rm = TRUE) * 100,
+    .groups = "drop"
+  )
+```
+
+Market capitalization is selected as the primary control variable due to its relevance in measuring firm size and its high data availability. Approximately 30.52% of observations lack complete accounting information, of which 99.93% have zero matched patents. Excluding these observations may introduce sample selection bias by disproportionately removing smaller firms with lower abnormal returns.
+
+To isolate the effects of introducing control variables, all three models are estimated using a common sample of 56,071 firm-year observations. Model (1) establishes the baseline relationship, Model (2) controls for firm size, and Model (3) incorporates year fixed effects to account for common fiscal-year effects. The full regression specification is expressed as follows:
+
+$$
+CAR_{i,t} = \alpha + \beta_1 \ln(1+PatentCount_{i,t})
++ \beta_2 \ln(MarketCap_{i,t}) + \delta_t + \epsilon_{i,t}
+$$
+
+```{r, echo = FALSE}
+sample_control_h1 <- sample_h1 %>%
+  filter(
+    !is.na(lagged_car),
+    !is.na(marketcap),
+    marketcap > 0
+  ) %>%
+  mutate(
+    log_marketcap = log(marketcap)
+  )
+
+e1_h1 <- lm(
+  lagged_car ~ log_patent_count,
+  data = sample_control_h1
+)
+
+e2_h1 <- lm(
+  lagged_car ~ log_patent_count + log_marketcap,
+  data = sample_control_h1
+)
+
+e3_h1 <- lm(
+  lagged_car ~ log_patent_count + log_marketcap + factor(fyear),
+  data = sample_control_h1
+)
+```
+
+```{r, results='asis', echo=FALSE}
+stargazer(
+  e1_h1, e2_h1, e3_h1,
+  type = if (knitr::is_html_output()) "html" else "latex",
+  title = "Multiple Regression with Control Variables",
+  dep.var.labels = "CAR (+4M)",
+  covariate.labels = c(
+    "Log(1 + Patent Count)",
+    "Log(Market Cap)"
+  ),
+  digits = 4,
+  add.lines = list(
+    c("Year Fixed Effects", "No", "No", "Yes")
+  ),
+  omit = "factor",
+  font.size = "scriptsize",
+  column.sep.width = "3pt",
+  no.space = TRUE,
+  header = FALSE,
+  table.placement = "H"
+)
+```
+Table 7 shows that log-transformed patent counts remain positively associated with subsequent abnormal returns at the 1% significance level across all three specifications.
+
+After controlling for market capitalization, the patent coefficient increases from 0.0214 to 0.0259, while market capitalization exhibits a significantly negative coefficient. This suggests that firm size may partially obscure the positive patent–return relationship in the baseline regression.
+
+The inclusion of year fixed effects leaves the patent coefficient largely unchanged at 0.0260, while R-squared increases from 0.0032 to 0.0350. Despite the limited explanatory power, the stability of the patent coefficient indicates that the positive association persists after controlling for firm size and fiscal-year effects, providing further support for H1.
+
+## H1.5 Robustness Checks
+```{r, results='asis', echo =FALSE}
+sample_industry_h1 <- sample_control_h1 %>%
+  mutate(
+    sic2 = as.integer(sich) %/% 100
+  ) %>%
+  filter(!is.na(sic2))
+
+f1_h1 <- lm(
+  lagged_car ~ log_patent_count + log_marketcap +
+    factor(fyear),
+  data = sample_industry_h1
+)
+
+f2_h1 <- lm(
+  lagged_car ~ log_patent_count + log_marketcap +
+    factor(fyear) + factor(sic2),
+  data = sample_industry_h1
+)
+
+sample_accounting_h1 <- sample_control_h1 %>%
+  filter(
+    !is.na(ni),
+    !is.na(at),
+    !is.na(ceq),
+    at > 0
+  ) %>%
+  mutate(
+    roa = ni / at,
+    bm = ceq / marketcap
+  )
+
+p1_h1 <- lm(
+  lagged_car ~ log_patent_count + log_marketcap +
+    factor(fyear),
+  data = sample_accounting_h1
+)
+
+p2_h1 <- lm(
+  lagged_car ~ log_patent_count + log_marketcap +
+    roa + bm + factor(fyear),
+  data = sample_accounting_h1
+)
+
+```
+
+```{r, results='asis', echo =FALSE}
+stargazer(
+  e3_h1, f1_h1, f2_h1, p1_h1, p2_h1,
+  type = if (knitr::is_html_output()) "html" else "latex",
+  title = "Robustness Checks with Additional Controls",
+  dep.var.labels = "CAR (+4M)",
+  column.labels = c("Baseline", "Industry", "Accounting"),
+  column.separate = c(1, 2, 2),
+  covariate.labels = c(
+    "Log(1 + Patent Count)",
+    "Log(Market Cap)",
+    "ROA",
+    "Book-to-Market"
+  ),
+  omit = "factor",
+  add.lines = list(
+    c("Restricted Sample", "No", "Yes", "Yes", "Yes", "Yes"),
+    c("Year Fixed Effects", "Yes", "Yes", "Yes", "Yes", "Yes"),
+    c("Industry Fixed Effects", "No", "No", "Yes", "No", "No")
+  ),
+ digits = 4,
+header = FALSE,
+table.placement = "H",
+font.size = "small",
+column.sep.width = "3pt",
+df = FALSE
+)
+```
+
+Table 8 examines whether the positive patent–return relationship remains robust after controlling for industry differences and additional accounting characteristics. Observations with missing SIC codes or accounting information are excluded from the respective robustness checks to ensure consistent estimation samples. Model (1) reproduces the main regression, while Models (2) and (4) use restricted samples to distinguish the effects of sample selection from those of introducing additional controls.
+
+After incorporating industry fixed effects, the patent coefficient decreases from 0.0235 to 0.0192, suggesting that industry differences partially account for the observed relationship. In contrast, introducing ROA and book-to-market only marginally reduces the coefficient from 0.0235 to 0.0232. ROA is statistically insignificant, while book-to-market exhibits a negative coefficient significant at the 5% level.
+
+Overall, the patent coefficients remain positive and statistically significant at the 1% level across all five specifications, providing further support for H1. These findings suggest that patent quantity contains incremental information about future abnormal returns beyond conventional firm characteristics. Nevertheless, the substantial sample reductions arising from missing industry and accounting information warrant caution when generalizing the results to the full sample.
+\newpage
+
+## H1.6 Limitation and Conclusion
+
+The empirical findings generally support H1 that firms with higher annual patent counts earn higher subsequent abnormal stock returns. Portfolio analysis reveals a broadly positive relationship between patent quantity and future returns, while the logarithmic specification provides stronger statistical evidence than the linear specification. The positive relationship remains statistically significant after controlling for firm size, year fixed effects, industry fixed effects and additional accounting characteristics in the respective regression models.
+
+Nevertheless, several limitations remain. First, patent counts measure the quantity of recorded innovative output rather than its quality or commercial value. Second, the substantial and systematically distributed missing industry and accounting information may introduce sample selection bias in the robustness checks. Third, the relatively low R-squared values indicate that patent quantity has limited standalone explanatory power for future stock returns. Finally, conventional OLS standard errors may not fully account for dependence across firm-year observations.
+
+Overall, the findings provide consistent evidence of a positive association between patent quantity and subsequent abnormal stock returns, although they do not establish causality or necessarily imply market inefficiency. The limitations of patent counts as a measure of corporate innovation motivate further investigation into patent quality under H2.
+
+
+# Hypothesis 2 - Patent Quality and Future Stock Returns
+**Hypothesis 2 Firms with more influential patents earn higher subsequent abnormal stock returns, even after controlling for patent quantity.**
+
+While patent quantity reflects the extent of corporate innovation, patent quality captures its technological influence and potential economic significance. More influential patents may strengthen a firm's competitive advantage, enhance future profitability and provide investors with information about its growth prospects.
+
+Building upon H1, H2 examines whether patent quality provides incremental predictive information about future abnormal stock returns beyond patent quantity. This analysis helps distinguish the financial relevance of innovation quality from that of innovation output.
+
+## H2.1 Sampling
+
+Patent quality is measured using an influence score, defined as the total eligible forward citations received by patents granted to a firm during its fiscal period, divided by the number of those patents. Forward citations refer to subsequent references to a patent by other patents and are commonly used as a proxy for patent quality and technological influence. However, firms with greater patent output may naturally receive more forward citations, even if their individual patents are not particularly influential. Since total forward citations reflect both patent quantity and quality, we divide eligible forward citations by patent counts to distinguish patent quality from patent quantity. A higher influence score indicates greater average technological influence per patent.
+
+$$
+\text{Influence Score}_{i,t} =
+\frac{\text{Eligible Forward Citations}_{i,t}}
+{\text{Patent Count}_{i,t}}
+$$
+where \(i\) represents the firm and \(t\) represents the corresponding fiscal period.
+
+
+To mitigate look-ahead bias, only forward citations associated with citing patents granted between the original patent's grant date and the corresponding fiscal year-end are included. For instance, for a firm with a fiscal year-end of 31 December 2015, citations associated with citing patents granted after this date are excluded. Patents are matched to firms using GVKEY and their actual fiscal periods, consistent with the methodology adopted in H1. Citation frequency is calculated by counting the number of unique eligible citing patents for each matched patent. The resulting firm-period influence scores are then matched with subsequent twelve-month cumulative abnormal returns beginning four months after the fiscal year-end (CAR +4M). Accordingly, the influence score captures early observable patent influence rather than lifetime patent quality.
+
+Validation checks confirm that all cited patents in the citation dataset are US patents, eliminating potential cross-country patent number matching ambiguities.
+
+While the initial sample follows the selection criteria adopted in H1, observations with zero matched patents are further excluded from H2 because patent quality cannot be measured in the absence of patent output. However, patents with no recorded eligible forward citations are retained and assigned a citation count of zero. Observations without valid subsequent abnormal returns or influence scores are excluded. Validation checks confirm that the reconstructed patent counts are consistent with the cleaned master dataset.
+
+```{r h2_data_loading, include=FALSE}
+patent_pool <- readRDS("patent_pool.rds")
+patentscitations <- readRDS("patentscitations.rds")
+```
+
+```{r, include=FALSE}
+# Step 1: Prepare fiscal periods
+fiscal_periods_h2 <- master_filtered %>%
+  select(
+    gvkey, fyear, fiscal_start, datadate,
+    patent_count, lagged_car, marketcap
+  ) %>%
+  filter(patent_count > 0) %>%
+  distinct()
+
+
+# Step 2: Match patents with fiscal periods
+patent_pool_H2 <- patent_pool %>%
+  select(gvkey, patnum, grantdate) %>%
+  mutate(
+    patnum = as.character(patnum),
+    grantdate = as.Date(grantdate)
+  ) %>%
+  distinct() %>%
+  inner_join(
+    fiscal_periods_h2 %>%
+      select(gvkey, fiscal_start, datadate),
+    by = join_by(
+      gvkey,
+      grantdate >= fiscal_start,
+      grantdate <= datadate
+    )
+  ) %>%
+  distinct(gvkey, datadate, patnum,
+           .keep_all = TRUE)
+
+# Check the country of cited patents
+patentscitations %>%
+  count(cited_pat_country, sort = TRUE)
+
+# Step 3: Prepare citation data
+citations_h2 <- patentscitations %>%
+  select(patnum, grantdate, cited_patnum) %>%
+  rename(
+    citing_patnum = patnum,
+    citation_date = grantdate
+  ) %>%
+  mutate(
+    citing_patnum = as.character(citing_patnum),
+    cited_patnum = as.character(cited_patnum),
+    citation_date = as.Date(citation_date)
+  ) %>%
+  filter(
+    !is.na(citing_patnum),
+    !is.na(cited_patnum),
+    !is.na(citation_date)
+  ) %>%
+  distinct()
+
+
+# Step 4: Count eligible forward citations
+patent_count_H2 <- patent_pool_H2 %>%
+  inner_join(
+    citations_h2,
+    by = join_by(
+      patnum == cited_patnum,
+      grantdate <= citation_date,
+      datadate >= citation_date
+    ),
+    relationship = "many-to-many"
+  ) %>%
+  group_by(gvkey, datadate, patnum) %>%
+  summarise(
+    citation_freq = n_distinct(citing_patnum),
+    .groups = "drop"
+  )
+
+
+# Step 5: Merge citation counts into patent data
+patent_pool_H2 <- patent_pool_H2 %>%
+  left_join(
+    patent_count_H2,
+    by = c("gvkey", "datadate", "patnum")
+  ) %>%
+  mutate(
+    citation_freq = ifelse(
+      is.na(citation_freq), 0, citation_freq
+    )
+  )
+
+
+# Step 6: Create firm-period summary
+firm_year_summary_H2 <- patent_pool_H2 %>%
+  group_by(gvkey, datadate) %>%
+  summarise(
+    num_patents = n_distinct(patnum),
+    total_citation_freq = sum(citation_freq),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    influential_score =
+      total_citation_freq / num_patents
+  )
+
+
+# Step 7: Add future CAR and market capitalization
+firm_year_summary_H2 <- fiscal_periods_h2 %>%
+  left_join(
+    firm_year_summary_H2,
+    by = c("gvkey", "datadate"),
+    relationship = "one-to-one"
+  )
+
+
+# Checking: Consistency with H1
+firm_year_summary_H2 %>%
+  summarise(
+    Master_Patents = sum(patent_count),
+    H2_Patents = sum(num_patents, na.rm = TRUE),
+    Missing_Matches = sum(is.na(num_patents)),
+    Different_Count = sum(
+      patent_count != num_patents,
+      na.rm = TRUE
+    )
+  )
+
+
+# Step 8: Finalize H2 sample
+firm_year_summary_H2 <- firm_year_summary_H2 %>%
+  filter(
+    is.finite(lagged_car),
+    is.finite(influential_score),
+    !is.na(fyear)
+  ) %>%
+  mutate(year = fyear)
+```
+
+## H2.2 Descriptive Statistics
+### H2.2.1 Overall Sample Distribution
+Unlike H1, the H2 sample includes only firm-period observations with positive patent counts. Observations with zero eligible forward citations are retained to facilitate comparisons between firms with different levels of observable patent influence.
+
+Descriptive statistics are presented for patent counts, eligible forward citations and patent influence scores to examine the distribution of both innovation quantity and quality.
+
+```{r, echo=FALSE}
+summary_table_H2 <- firm_year_summary_H2 %>%
+  summarise(
+    Observations = n(),
+    Companies = n_distinct(gvkey),
+    Total_Patents = sum(num_patents),
+    Total_Citations = sum(total_citation_freq),
+    Zero_Citation_Pct =
+      mean(total_citation_freq == 0) * 100
+  )
+
+kable(
+  summary_table_H2,
+  caption = "Overview of H2 Sample",
+  digits = 2,
+  align = "c",
+  booktabs = TRUE,
+  linesep = "",
+  col.names = c(
+    "Observations",
+    "Companies",
+    "Total Patents",
+    "Total Citations",
+    "Zero Citations (%)"
+  )
+) %>%
+  kable_styling(
+    latex_options = "hold_position",
+    position = "center"
+  )
+```
+The H2 sample comprises 14,123 firm-period observations across 3,244 firms, covering 705,707 matched patent assignments and 49,614 eligible forward citations. Notably, 71.8% of observations have no recorded eligible forward citations, partly reflecting the short citation observation window adopted to mitigate look-ahead bias.
+
+
+
+```{r, echo=FALSE}
+descriptive_stats_h2 <- firm_year_summary_H2 %>%
+  select(
+    num_patents,
+    total_citation_freq,
+    influential_score
+  ) %>%
+  pivot_longer(
+    everything(),
+    names_to = "Variable",
+    values_to = "Value"
+  ) %>%
+  group_by(Variable) %>%
+  summarise(
+    Mean = mean(Value),
+    SD = sd(Value),
+    Min = min(Value),
+    Q1 = quantile(Value, 0.25),
+    Median = median(Value),
+    Q3 = quantile(Value, 0.75),
+    Max = max(Value),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    Variable = factor(
+      Variable,
+      levels = c(
+        "num_patents",
+        "total_citation_freq",
+        "influential_score"
+      ),
+      labels = c(
+        "Patent Count",
+        "Forward Citations",
+        "Influence Score"
+      )
+    )
+  ) %>%
+  arrange(Variable)
+
+kable(
+  descriptive_stats_h2,
+  caption = "Descriptive Statistics of Patent Quantity and Quality",
+  digits = 3,
+  align = c("l", rep("c", 7)),
+  booktabs = TRUE,
+  linesep = ""
+) %>%
+  kable_styling(
+    latex_options = "hold_position",
+    position = "center"
+  )
+```
+Patent counts exhibit a highly right-skewed distribution, with a mean of 49.969, a median of 5 and a maximum of 9,092, indicating substantial variation in patent output across firms.
+
+Eligible forward citations and influence scores exhibit similar right-skewed distributions, with mean values of 3.513 and 0.060, respectively, and medians of zero. These findings highlight the uneven distribution of both patent quantity and early observable patent influence, motivating further investigation into whether patent quality provides incremental predictive information beyond patent quantity.
+
+### H2.2.2 Annual Distribution
+
+Annual descriptive statistics are examined to assess the distribution of patent quantity and influence across fiscal years and identify potential changes in observable patent influence over time.
+```{r, echo=FALSE}
+annual_stats_h2 <- firm_year_summary_H2 %>%
+  group_by(year) %>%
+  summarise(
+    Observations = n(),
+    Total_Patents = sum(num_patents),
+    Total_Citations = sum(total_citation_freq),
+    Mean_Influence = mean(influential_score),
+    Median_Influence = median(influential_score),
+    Zero_Citation_Pct =
+      mean(influential_score == 0) * 100,
+    .groups = "drop"
+  )
+
+kable(
+  annual_stats_h2,
+  caption = "Annual Distribution of Patent Quantity and Quality",
+  digits = 4,
+  align = "c",
+  booktabs = TRUE,
+  linesep = "",
+  col.names = c(
+    "Year",
+    "Observations",
+    "Patents",
+    "Citations",
+    "Mean Score",
+    "Median Score",
+    "Zero (%)"
+  )
+) %>%
+  kable_styling(
+    latex_options = "hold_position",
+    position = "center"
+  )
+```
+The annual distribution reveals relatively stable patterns in early patent influence from 2011 to 2019. The mean influence score ranges from 0.0544 to 0.0659, while the median remains zero across all nine fiscal years. The proportion of firm-period observations with zero eligible forward citations ranges from 68.6% to 73.4%, indicating that the concentration of zero-influence observations persists throughout the sample period.
+
+Given the substantial proportion of zero-influence observations, conventional quantile sorting may arbitrarily distribute identical zero scores across multiple portfolios. Therefore, consistent with the approach adopted in H1, zero-influence observations form a separate benchmark portfolio, while observations with positive influence scores are ranked within each fiscal year.
+
+
+## H2.3 Portfolio Analysis
+### H2.3.1 Portfolio Formation
+Following an approach similar to H1, firm-period observations with zero influence scores form a separate benchmark portfolio (G1), while observations with positive influence scores are divided into four approximately equal-sized portfolios (G2–G5) within each fiscal year. Given the smaller sample size in H2, four positive-influence portfolios are adopted instead of five to maintain sufficient observations within each portfolio. Unlike the zero-patent portfolio (D0) in H1, G1 comprises patent-producing firms with no recorded eligible forward citations.
+
+Since portfolios are formed separately within each fiscal year, influence score ranges may overlap across adjacent portfolios when observations are pooled across years. Identical positive scores may also be allocated to adjacent portfolios to maintain approximately equal group sizes.
+
+```{r, include=FALSE}
+firm_year_summary_H2 <- firm_year_summary_H2 %>%
+  arrange(year, influential_score, gvkey, datadate) %>%
+  group_by(year) %>%
+  mutate(
+    positive_score = ifelse(
+      influential_score > 0,
+      influential_score,
+      NA_real_
+    ),
+    influence_group = ifelse(
+      influential_score == 0,
+      1,
+      ntile(positive_score, 4) + 1
+    ),
+    influence_group = factor(
+      influence_group,
+      levels = 1:5,
+      labels = c("G1", "G2", "G3", "G4", "G5")
+    )
+  ) %>%
+  ungroup() %>%
+  select(-positive_score)
+```
+
+```{r, echo=FALSE}
+influence_stats_h2 <- firm_year_summary_H2 %>%
+  group_by(influence_group) %>%
+  summarise(
+    Observations = n(),
+    Mean_Patents = mean(num_patents),
+    Mean_Influence = mean(influential_score),
+    Median_Influence = median(influential_score),
+    Min_Influence = min(influential_score),
+    Max_Influence = max(influential_score),
+    .groups = "drop"
+  )
+
+kable(
+  influence_stats_h2,
+  caption = "Patent Influence Portfolio Characteristics",
+  booktabs = TRUE,
+  linesep = "",
+  digits = c(0, 0, 2, 4, 4, 4, 4),
+  align = "c",
+  col.names = c(
+    "Portfolio",
+    "Obs.",
+    "Mean Patents",
+    "Mean Score",
+    "Median Score",
+    "Min",
+    "Max"
+  )
+) %>%
+  kable_styling(
+    latex_options = "hold_position",
+    position = "center"
+  )
+```
+
+
+The portfolio characteristics confirm that the sorting procedure successfully differentiates firm-period observations according to their patent influence scores. G1 contains 10,140 observations with zero influence scores, while the four positive-influence portfolios have approximately equal numbers of observations. Both mean and median influence scores increase progressively from G2 to G5.
+
+Interestingly, among the positive-influence portfolios, mean patent counts decrease from 365.38 in G2 to 34.75 in G5, suggesting that greater patent quantity does not necessarily correspond to greater average patent influence. However, this pattern may partly reflect the construction of the influence score, which uses patent count as its denominator.
+
+These findings motivate the subsequent regression analysis to examine whether patent influence provides incremental predictive information about future abnormal returns after controlling for patent quantity.
+
+\newpage
+### H2.3.2 Portfolio Return Analysis
+To examine whether firms with greater patent influence earn higher subsequent abnormal returns, the average twelve-month cumulative abnormal returns beginning four months after fiscal year-end (CAR +4M) are compared across the five influence portfolios.
+
+Consistent with H1, portfolio returns are first averaged within each fiscal year and subsequently averaged across years, assigning equal weight to each available year.
+
+```{r, echo=FALSE}
+annual_portfolio_h2 <- firm_year_summary_H2 %>%
+  group_by(year, influence_group) %>%
+  summarise(
+    Observations = n(),
+    Mean_CAR = mean(lagged_car, na.rm = TRUE) * 100,
+    .groups = "drop"
+  )
+
+portfolio_returns_h2 <- annual_portfolio_h2 %>%
+  group_by(influence_group) %>%
+  summarise(
+    Observations = sum(Observations),
+    Mean_CAR = mean(Mean_CAR),
+    .groups = "drop"
+  )
+
+kable(
+  portfolio_returns_h2,
+  caption = "Average Future 12-Month Abnormal Returns by Patent Influence",
+  col.names = c(
+    "Portfolio",
+    "Observations",
+    "Mean CAR (+4M, %)"
+  ),
+  digits = 2,
+  booktabs = TRUE,
+  linesep = "",
+  align = "c"
+) %>%
+  kable_styling(
+    latex_options = "hold_position",
+    position = "center"
+  )
+```
+
+
+
+
+```{r, echo=FALSE, fig.align="center"}
+ggplot(
+  portfolio_returns_h2,
+  aes(
+    x = influence_group,
+    y = Mean_CAR,
+    group = 1
+  )
+) +
+  geom_line(
+    linewidth = 1,
+    color = "steelblue"
+  ) +
+  geom_point(
+    size = 3,
+    color = "steelblue"
+  ) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "Future Stock Returns by Patent Influence",
+    x = "Patent Influence Portfolio",
+    y = "Mean 12-Month CAR (+4M, %)"
+  ) +
+  theme(
+    plot.title = element_text(hjust = 0.5)
+  )
+```
+The figure illustrates the relationship between patent influence and subsequent abnormal stock returns. All four positive-influence portfolios outperform the zero-influence benchmark (G1) in terms of average abnormal returns, suggesting a potential relationship between observable patent influence and future abnormal returns. However, the relationship is not strictly monotonic, as average CAR increases from 2.56% in G1 to a peak of 6.37% in G3 before declining to 4.65% in G5. Nevertheless, G5 outperforms G1 by 2.09 percentage points. Given the substantial differences in patent counts across portfolios, further regression analysis is required to determine whether patent influence provides incremental predictive information about future abnormal returns after controlling for patent quantity and firm size.
+
+\newpage
+## H2.4 Regression Analysis
+### H2.4.1 Portfolio-based Regression
+A portfolio-based regression is estimated to examine whether the average abnormal returns of the five patent influence portfolios are statistically different from zero. The intercept is excluded so that each estimated coefficient directly represents the average subsequent abnormal return of the corresponding portfolio.
+
+$$
+CAR_{i,t+1} =
+\sum_{j=1}^{5}\beta_j G_{j,i,t}
++\varepsilon_{i,t}
+$$
+
+```{r, include=FALSE}
+model_portfolio_h2 <- lm(
+  lagged_car ~ influence_group - 1,
+  data = firm_year_summary_H2
+)
+```
+
+```{r, echo=FALSE, results='asis'}
+stargazer(
+  model_portfolio_h2,
+  type = if (knitr::is_html_output()) "html" else "latex",
+  header = FALSE,
+  title = "Portfolio-based Regression of Patent Influence",
+  dep.var.labels = "CAR (+4M)",
+  covariate.labels = c(
+    "G1",
+    "G2",
+    "G3",
+    "G4",
+    "G5"
+  ),
+  digits = 4,
+  align = FALSE,
+  no.space = TRUE,
+  table.placement = "H",
+  label = "tab:portfolio_regression_h2"
+)
+```
+
+All five portfolios exhibit positive abnormal returns that are statistically significant at conventional levels. G3 records the highest average CAR of 6.09%, followed by G4 and G5, consistent with the non-monotonic pattern observed in the preceding portfolio analysis.
+
+Unlike the preceding portfolio return analysis, which assigns equal weight to each fiscal year, the portfolio-based regression uses pooled firm-period observations. Statistical significance indicates whether each portfolio's average CAR differs from zero rather than whether return differences across portfolios are statistically significant.
+
+### H2.4.2 Continuous Variable Regression
+
+To formally examine H2, three regression specifications are estimated to determine whether patent influence provides incremental predictive information about future abnormal returns. Model (1) examines the direct relationship between patent influence and subsequent CAR. Model (2) controls for patent quantity, while Model (3) additionally controls for firm size.
+
+After excluding six observations with missing or invalid market capitalisation, the common regression sample comprises 14,117 firm-period observations.
+
+Patent quantity and market capitalisation are logarithmically transformed to reduce the influence of extreme observations. All three models are estimated using the same sample to ensure comparability across specifications.
+
+```{r, include=FALSE}
+regression_sample_h2 <- firm_year_summary_H2 %>%
+  filter(
+    is.finite(marketcap),
+    marketcap > 0
+  )
+```
+The coefficient of interest is $\beta_1$, which
+captures the relationship between patent influence
+and subsequent abnormal returns.
+
+$$
+CAR_{i,t+1} =
+\alpha + \beta_1 InfluenceScore_{i,t}
++\varepsilon_{i,t}
+$$
+
+```{r, include=FALSE}
+model1_h2 <- lm(
+  lagged_car ~ influential_score,
+  data = regression_sample_h2
+)
+```
+
+$$
+CAR_{i,t+1} =
+\alpha + \beta_1 InfluenceScore_{i,t}
++ \beta_2 \ln(1+PatentCount_{i,t})
++\varepsilon_{i,t}
+$$
+
+```{r, include=FALSE}
+model2_h2 <- lm(
+  lagged_car ~ influential_score +
+    log1p(num_patents),
+  data = regression_sample_h2
+)
+```
+
+$$
+\begin{aligned}
+CAR_{i,t+1} ={}&
+\alpha + \beta_1 InfluenceScore_{i,t}\\
+&+\beta_2 \ln(1+PatentCount_{i,t})\\
+&+\beta_3 \ln(MarketCap_{i,t})
++\varepsilon_{i,t}
+\end{aligned}
+$$
+
+```{r, include=FALSE}
+model3_h2 <- lm(
+  lagged_car ~ influential_score +
+    log1p(num_patents) +
+    log(marketcap),
+  data = regression_sample_h2
+)
+```
+
+```{r, echo=FALSE, results='asis'}
+stargazer(
+  model1_h2,
+  model2_h2,
+  model3_h2,
+  type = if (knitr::is_html_output()) "html" else "latex",
+  header = FALSE,
+  title = "Patent Influence and Future Abnormal Returns",
+  dep.var.labels = "CAR (+4M)",
+  covariate.labels = c(
+    "Patent Influence",
+    "Log(1 + Patent Count)",
+    "Log(Market Cap)"
+  ),
+  digits = 4,
+  align = FALSE,
+  no.space = TRUE,
+  table.placement = "H",
+  label = "tab:regression_h2"
+)
+```
+
+The coefficient on patent influence is negative and statistically insignificant across all three specifications, ranging from -0.0055 in Model (1) to -0.0119 in Model (3). In contrast, patent quantity remains positively and significantly associated with future abnormal returns, consistent with H1. Market capitalisation exhibits a significant negative coefficient in Model (3).
+
+The low R-squared values across all three specifications indicate that the included explanatory variables account for only a small proportion of the variation in future abnormal returns.
+
+Overall, the continuous regression results provide insufficient evidence that patent influence offers incremental predictive information beyond patent quantity and firm size. Given the lack of statistical significance, the negative coefficients should not be interpreted as evidence of a negative relationship.
+
+\newpage
+
+## H2.5 Limitations and Conclusion
+
+The influence score captures early observable patent influence rather than lifetime patent quality. The relatively short citation observation window and differences in patent age may limit its ability to capture underlying technological significance. Furthermore, the highly skewed distribution of influence scores and the non-monotonic portfolio results suggest that a linear regression specification may not fully capture the underlying relationship. Using patent count as the denominator may also introduce a mechanical relationship between patent quantity and measured influence. Finally, the exclusion of zero-patent observations limits the generalisability of the findings to patent-producing firms.
+
+Overall, although positive-influence portfolios exhibit higher average abnormal returns than the zero-influence benchmark, the regression results do not provide statistically significant evidence that patent influence predicts future abnormal returns beyond patent quantity and firm size. Accordingly, H2 is not supported under the current measurement framework. Patent quantity exhibits a more consistent statistical association with future abnormal returns than early observable patent influence. Future research could explore alternative patent quality measures, longer citation observation windows and potential non-linear relationships.
+
+\newpage
+```{r h3_setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(tidyverse)
+library(knitr)
+library(kableExtra)
+library(broom)
+library(stargazer)
+```
+
+
+\newpage
+# Hypothesis 3: Research and Development(R&D) Intensity, Patent Activity and Future Stock Returns.
+
+**H3: R&D intensity strengthens the relationship between patent activity and future stock returns.**
+
+Patent counts are a fairly straightforward measure of the output of corporate innovation. Firms with the same level of patenting activity may nonetheless differ in their ability to turn that innovation into economic value. Patenting activity therefore may not be a complete measure of the economic potential of corporate innovation. R&D intensity provides another dimension to the analysis.
+
+Firms with higher R&D intensity may have stronger technical expertise and research capabilities, which could facilitate the commercialisation of patented innovations. R&D investment may therefore complement patent activity in generating value for the firm.
+
+If investors do not fully account for the potential complementary effects of patent activity and R&D investment when pricing shares, the associated economic value may not be fully reflected in current stock prices. Accordingly, we hypothesise that the positive relationship between patent activity and future abnormal stock returns is stronger among firms with higher R&D intensity.
+
+To test this hypothesis, we measure patent activity using the natural logarithm of one plus the number of patents granted during each fiscal period, and R&D intensity as R&D expenditure divided by total assets. Future stock performance is measured using 12-month cumulative abnormal returns beginning four months after fiscal year-end.
+
+We employ portfolio sorting and regression analysis, incorporating an interaction term between patent activity and R&D intensity, to examine whether R&D intensity strengthens the patent–return relationship after controlling for firm size.
+
+
+
+
+## H3.1 Sampling and Variable Measurement
+
+### H3.1.1 Sampling
+
+The H3 analysis follows the same initial sample selection criteria as H1, retaining regular fiscal periods and observations with zero matched patents.
+
+However, H3 imposes additional sample restrictions due to its specific variable requirements. Observations with missing patent counts, R&D expenditure, total assets, market capitalisation or future abnormal returns are excluded to maintain a consistent sample across regression specifications.
+
+Positive total assets and market capitalisation are required to construct R&D intensity and logged firm size, respectively. Following these restrictions, the final sample comprises 20,400 firm-year observations.
+
+### H3.1.2 Variable Measurement
+
+The following table summarises the definitions and measurements of the variables used to test H3.
+
+To capture corporate innovation output, logged patent activity is used as the main explanatory variable, measured as the natural logarithm of one plus the number of patents granted during the fiscal period. This transformation reduces the influence of extreme patent counts while retaining firms with zero patents.
+
+R&D intensity is measured as R&D expenditure divided by total assets. Scaling R&D expenditure by total assets allows for comparisons of research investment across firms of different sizes. An interaction term between logged patent activity and R&D intensity is constructed to examine whether the relationship between patent activity and future abnormal returns varies with R&D intensity.
+
+Firm size, measured as the natural logarithm of market capitalisation, is included as a control variable because differences in firm size may be associated with both corporate innovation activity and subsequent stock returns.
+
+The dependent variable is the 12-month cumulative abnormal return (CAR) beginning four months after fiscal year-end. Abnormal returns are used instead of raw stock returns to account for overall market movements, allowing the analysis to examine subsequent stock performance relative to the market benchmark.
+
+The four-month lag allows time for annual financial information to become publicly available, helping to mitigate potential look-ahead bias. The 12-month measurement window is adopted to examine whether innovation-related information is associated with subsequent stock performance over the following year.
+
+
+```{r, echo=FALSE}
+master_filtered <- readRDS("master_filtered.rds")
+
+data_h3 <- master_filtered
+```
+
+
+```{r, echo=FALSE}
+# save to data_h3 so that master_filtered will not be corrupted
+data_h3 <- master_filtered %>%
+  filter(
+    regular_period == TRUE,
+    !is.na(lagged_car),
+    !is.na(patent_count),
+    !is.na(xrd),
+    !is.na(at),
+    !is.na(marketcap),
+    at > 0,
+    marketcap > 0
+  ) %>%
+  mutate(
+    patent_count_ln = log1p(patent_count),
+    rd_intensity = xrd / at,
+    firm_size = log(marketcap),
+    patent_rd = patent_count_ln * rd_intensity
+  )
+```
+
+```{r, echo=FALSE}
+variable_table_h3 <- tibble(
+  Variable = c(
+    "Future Abnormal Return",
+    "Logged Patent Activity",
+    "R&D Intensity",
+    "Firm Size",
+    "Patent × R&D"
+  ),
+  Measure = c(
+    "12-month CAR (+4M)",
+    "log(1 + Patent Count)",
+    "R&D Expenditure / Total Assets",
+    "log(Market Capitalization)",
+    "Logged Patent Activity × R&D Intensity"
+  )
+)
+
+kable(
+  variable_table_h3,
+  caption = "Variable Definitions",
+  booktabs = TRUE
+)
+```
+
+
+## H3.2 Descriptive Statistics
+
+```{r, echo=FALSE}
+descriptive_h3 <- data_h3 %>%
+  select(
+    "Future Abnormal Return" = lagged_car,
+    "Logged Patent Activity" = patent_count_ln,
+    "R&D Intensity" = rd_intensity,
+    "Patent Activity × R&D" = patent_rd,
+    "Firm Size" = firm_size
+  ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Variable",
+    values_to = "Value"
+  ) %>%
+  group_by(Variable) %>%
+  summarise(
+    N = n(),
+    Mean = mean(Value, na.rm = TRUE),
+    SD = sd(Value, na.rm = TRUE),
+    Median = median(Value, na.rm = TRUE),
+    Min = min(Value, na.rm = TRUE),
+    Max = max(Value, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+kable(
+  descriptive_h3,
+  caption = "Descriptive Statistics",
+  booktabs = TRUE,
+  linesep = "",
+  digits = 3,
+  align = "c",
+  format.args = list(big.mark = ",")
+)
+```
+
+The above table summarizes the descriptive statistics for the 20,400 firm-year observations used in the H3 analysis. Future cumulative abnormal returns average 2.9% with a median of 0.3%, while a large standard deviation of 63.1% highlights wide variation in subsequent stock performance across the sample.
+
+Logged patent activity shows a mean of 1.242 compared to a median of 0.693, pointing to a positively skewed distribution in innovation output. Likewise, R&D intensity averages 12.0%, well above its 3.4% median, demonstrating major differences in research spending relative to total assets.
+
+The interaction term between logged patent activity and R&D intensity has a mean of 0.147 and a median of 0.002. Combined with a maximum value of 38.993, these numbers indicate a heavily right-skewed distribution. Because extreme outliers exist in both R&D intensity and the interaction term, the upcoming regression results should be interpreted with caution.
+
+Firm size, calculated as the natural logarithm of market capitalization, averages 6.638 with a standard deviation of 2.264, reflecting a broad mix of company sizes across the dataset.
+
+From these descriptive statistics, there is substantial variation across innovation output, R&D intensity, firm size, and future abnormal returns, establishing a solid foundation for testing the moderating role of R&D intensity in the regression analysis.
+
+
+## H3.3 Preliminary Analysis
+
+Prior to running the regression analysis, a portfolio-based comparison is used to investigate whether the link between patents and stock returns changes based on R&D intensity. Within each fiscal year, firms with zero patents are placed into a standalone portfolio (D0), whereas firms with positive patent counts are sorted into quintiles (Q1–Q5). At the same time, firms are independently grouped into high and low R&D intensity categories using the annual median as the cutoff.
+
+Comparing the average future abnormal returns across these different portfolios offers an initial look at whether R&D intensity moderates the connection between patent activity and subsequent stock performance.
+
+
+```{r, echo=FALSE}
+graph_data_h3 <- data_h3 %>%
+  group_by(fyear) %>%
+  mutate(
+    patent_group = ifelse(
+      patent_count == 0,
+      0,
+      ntile(ifelse(patent_count > 0, patent_count, NA), 5)
+    ),
+    rd_group = ifelse(
+      rd_intensity > median(rd_intensity, na.rm = TRUE),
+      "High R&D",
+      "Low R&D"
+    )
+  ) %>%
+  ungroup() %>%
+  group_by(patent_group, rd_group) %>%
+  summarise(
+    N = n(),
+    avg_return = mean(lagged_car, na.rm = TRUE) * 100,
+    .groups = "drop"
+  )
+
+ggplot(
+  graph_data_h3,
+  aes(
+    x = patent_group,
+    y = avg_return,
+    color = rd_group
+  )
+) +
+  geom_line() +
+  geom_point() +
+  theme_bw() +
+  labs(
+    title = "Future CAR by Patent Activity and R&D Intensity",
+    x = "Patent Activity Portfolio",
+    y = "Mean Future CAR (+4M), %",
+    color = "R&D Intensity"
+  ) +
+  theme(legend.position = "bottom")
+```
+The above figure compares the average future abnormal returns across patent activity portfolios for firms with high versus low R&D intensity. Overall, firms with higher R&D intensity consistently generate higher average abnormal returns across every patent portfolio, with the largest gaps appearing in the third and fourth quintiles.
+
+However, this upward trend is not always consistent, as average abnormal returns drop off in the highest patent quintile for high-R&D firms. In addition, the performance gap between the high- and low-R&D groups does not steadily expand as patent counts rise.
+
+While these trends indicate that R&D intensity plays a role in the patent-return relationship, a portfolio comparison alone cannot separate the direct effect of R&D spending from its potential moderating effect. As a result, formal regression analysis is required to properly test H3 while controlling for firm size.
+
+\newpage
+## H3.4 Regression Analysis
+
+### H3.4.1 Model Specification
+
+Although descriptive statistics highlight variations across the key variables, regression analysis is needed to test their links to future abnormal returns while controlling for firm size. Model 1 sets the baseline by examining the relationship between patent activity and stock returns. Model 2 adds R&D intensity to determine whether it offers additional explanatory power beyond patent activity alone. Model 3 includes an interaction term to evaluate whether R&D intensity amplifies the patent-return relationship, which directly tests H3.
+
+All three models use the same sample to ensure consistent comparisons across specifications.
+
+
+**Model 1:**
+$$\text{lagged\_car} = \beta_0 + \beta_1 \text{patent\_count\_ln} + \beta_2 \text{firm\_size} + \varepsilon$$
+
+**Model 2:**
+$$\text{lagged\_car} = \beta_0 + \beta_1 \text{patent\_count\_ln} + \beta_2 \text{rd\_intensity} + \beta_3 \text{firm\_size} + \varepsilon$$
+
+**Model 3:**
+$$\begin{aligned}
+\text{lagged\_car} = \beta_0 &+ \beta_1 \text{patent\_count\_ln} + \beta_2 \text{rd\_intensity} \\
+&+ \beta_3 \text{patent\_rd} + \beta_4 \text{firm\_size} + \varepsilon
+\end{aligned}$$
+
+The interaction coefficient, $\beta_3$, in Model 3 is the primary coefficient of interest. A positive and statistically significant estimate would provide empirical support for H3.
+
+
+
+```{r, echo=FALSE}
+# Model 1
+model1_h3 <- lm(
+  lagged_car ~
+    patent_count_ln +
+    firm_size,
+  data = data_h3
+)
+
+# Model 2
+model2_h3 <- lm(
+  lagged_car ~
+    patent_count_ln +
+    rd_intensity +
+    firm_size,
+  data = data_h3
+)
+
+# Model 3
+model3_h3 <- lm(
+  lagged_car ~
+    patent_count_ln +
+    rd_intensity +
+    patent_rd +
+    firm_size,
+  data = data_h3
+)
+```
+
+### H3.4.2 Regression Results
+```{r, results='asis', echo=FALSE}
+
+### Regression Results
+
+stargazer(
+  model1_h3,
+  model2_h3,
+  model3_h3,
+  type = if (knitr::is_html_output()) "html" else "latex",
+  header = FALSE,
+  title = "Patent Activity, R\\&D Intensity and Future Abnormal Returns",
+  dep.var.labels = "Future CAR (+4M)",
+  column.labels = c("Model 1", "Model 2", "Model 3"),
+  covariate.labels = c(
+    "Logged Patent Activity",
+    "R\\&D Intensity",
+    "Patent Activity x R\\&D",
+    "Firm Size"
+  ),
+  order = c(
+    "^patent_count_ln$",
+    "^rd_intensity$",
+    "^patent_rd$",
+    "^firm_size$"
+  ),
+  digits = 3,
+  no.space = TRUE,
+  align = FALSE,
+  omit.stat = c("f")
+)
+```
+### H3.4.3 Regression Discussion
+
+The regression results examine whether R&D intensity strengthens the relationship between patent activity and future abnormal returns. The dependent variable is the 12-month cumulative abnormal return (CAR), calculated by summing monthly stock returns minus the CRSP value-weighted market return over the 12 months beginning four months after fiscal year-end. All three regression models use the same sample of 20,400 firm-year observations.
+
+**Baseline: Patent Activity and Future Returns**
+
+In Model 1, logged patent activity is positively associated with future CAR (0.021, p < 0.01). When R&D intensity is introduced in Model 2, the coefficient remains largely unchanged (0.020), suggesting that patent activity contains predictive information beyond R&D intensity. R&D intensity itself also exhibits a positive and statistically significant coefficient (0.044, p < 0.01).
+
+**Main Test of H3: The Interaction Effect**
+
+In Model 3, the interaction between logged patent activity and R&D intensity is positive and statistically significant (0.045, p < 0.01), providing preliminary support for H3.
+
+Based on the implied patent slope (0.016 + 0.045 × R&D intensity), a one-unit increase in logged patent activity is associated with approximately 1.8 percentage points of additional CAR for a firm at the median R&D intensity (0.034). For a firm one standard deviation above the mean R&D intensity (0.42), the corresponding figure increases to approximately 3.5 percentage points, nearly doubling the estimated association.
+
+These findings suggest that R&D intensity may strengthen the positive relationship between patent activity and future abnormal returns, highlighting the potential complementary roles of innovation output and research investment.
+
+**The Standalone R&D Coefficient**
+
+Although R&D intensity is statistically significant in Model 2 (0.044), its coefficient becomes statistically insignificant in Model 3 (0.009). In Model 3, this coefficient represents the association between R&D intensity and future abnormal returns when patent activity is zero. Its statistical insignificance therefore does not contradict H3, which focuses on the interaction between patent activity and R&D intensity rather than the standalone association of R&D intensity.
+
+**Firm Size and Explanatory Power**
+
+Firm size remains negatively and statistically significantly associated with future abnormal returns across all three models. Although Model 3 achieves the highest R-squared of 0.005, its overall explanatory power remains limited, suggesting that other factors may account for much of the variation in future abnormal returns.
+
+\newpage
+## H3.5 Limitations and Conclusion
+
+### H3.5.1 Limitations
+
+The findings are subject to several limitations. First, excluding observations with missing R&D expenditure may introduce sample selection bias and limit the generalisability of the findings. Second, patent counts and R&D intensity may not fully capture the quality of innovation or the effectiveness of research investment.
+
+Third, the portfolio analysis does not establish the statistical significance of return differences, while the regression models control only for firm size. Other firm characteristics and risk factors may therefore explain the observed relationships.
+
+Finally, extreme values in R&D intensity and the interaction term may influence the regression estimates. The use of conventional OLS standard errors may also affect statistical inference due to repeated observations of the same firm. Further robustness checks are required to assess the reliability of the findings.
+
+### H3.5.2 Conclusion
+
+Overall, the empirical findings provide preliminary support for H3. The portfolio analysis shows consistently higher average abnormal returns among high-R&D firms, although the return differences do not increase monotonically with patent activity.
+
+More importantly, the positive and statistically significant interaction coefficient suggests that R&D intensity strengthens the positive association between patent activity and future abnormal returns after controlling for firm size.
+
+These findings highlight the potential importance of considering innovation output and R&D investment jointly when evaluating future stock performance. However, given the methodological limitations, the results provide preliminary evidence of return predictability rather than definitive evidence of market mispricing.
+
+\newpage
+
+# Combined Analysis
+```{r, include=FALSE}
+quality_combined <- firm_year_summary_H2 %>%
+  select(
+    gvkey,
+    datadate,
+    num_patents,
+    total_citations = total_citation_freq,
+    influential_score
+  )
+
+quality_combined %>%
+  summarise(
+    Observations = n(),
+    Companies = n_distinct(gvkey),
+    Total_Patents = sum(num_patents),
+    Total_Citations = sum(total_citations),
+    Mean_Influence = mean(influential_score),
+    Zero_Citation_Pct = mean(total_citations == 0) * 100
+  )
+```
+
+```{r, include=FALSE}
+sample_combined <- master_filtered %>%
+  filter(
+    regular_period == TRUE,
+    patent_count > 0,
+    is.finite(lagged_car),
+    is.finite(xrd),
+    is.finite(at),
+    is.finite(marketcap),
+    at > 0,
+    marketcap > 0,
+    !is.na(fyear),
+    datadate <= as.Date("2019-12-31")
+  ) %>%
+  inner_join(
+    quality_combined,
+    by = c("gvkey", "datadate"),
+    relationship = "one-to-one"
+  ) %>%
+  mutate(
+    patent_count_ln = log1p(patent_count),
+    rd_intensity = xrd / at,
+    firm_size = log(marketcap),
+    patent_rd = patent_count_ln * rd_intensity
+  ) %>%
+  filter(
+    is.finite(influential_score),
+    is.finite(rd_intensity),
+    is.finite(patent_rd)
+  )
+```
+
+```{r, include=FALSE}
+sample_combined %>%
+  summarise(
+    Observations = n(),
+    Companies = n_distinct(gvkey),
+    Different_Patent_Count = sum(patent_count != num_patents),
+    Missing_Influence = sum(is.na(influential_score))
+  )
+```
+
+The preceding hypotheses examine different dimensions of corporate innovation separately. This section incorporates patent quantity, patent quality and R&D intensity into a common regression framework to evaluate their incremental explanatory power for future abnormal stock returns.
+
+## C.1 Sampling and Variable Measurement
+
+The combined sample comprises 10,906 firm-period observations across 2,400 firms. Observations without patents or valid innovation measures, accounting information and subsequent returns are excluded.
+
+Variable measurements follow H1–H3, with twelve-month CAR (+4M) as the dependent variable. All regression specifications employ an identical sample to ensure comparability.
+
+## C.2 Descriptive Statistics
+
+```{r, echo=FALSE}
+descriptive_combined <- sample_combined %>%
+  select(
+    "Patent Count" = patent_count,
+    "Logged Patent Count" = patent_count_ln,
+    "Influential Score" = influential_score,
+    "RD Intensity" = rd_intensity,
+    "Patent x RD" = patent_rd,
+    "Firm Size" = firm_size,
+    "Future CAR (+4M)" = lagged_car
+  ) %>%
+  pivot_longer(
+    everything(),
+    names_to = "Variable",
+    values_to = "Value"
+  ) %>%
+  group_by(Variable) %>%
+  summarise(
+    N = n(),
+    Mean = mean(Value),
+    SD = sd(Value),
+    Min = min(Value),
+    Median = median(Value),
+    Max = max(Value),
+    .groups = "drop"
+  )
+
+kable(
+  descriptive_combined,
+  caption = "Descriptive Statistics of the Combined Sample",
+  booktabs = TRUE,
+  digits = 3,
+  align = "c",
+  linesep = ""
+) %>%
+  kable_styling(
+    latex_options = c("hold_position"),
+    full_width = FALSE,
+    position = "center"
+  )
+```
+
+Patent counts exhibit a highly right-skewed distribution, with a mean of 61.675 and a median of 6, indicating substantial differences in innovation output across firms. Similarly, the median influence score of zero reflects the limited number of observable forward citations within the measurement window.
+
+R&D intensity averages 14.1%, compared with a median of 6.5%, indicating considerable variation in innovation investment. Subsequent abnormal returns average 4.3%, with a standard deviation of 59.7%, reflecting substantial heterogeneity in stock performance across the combined sample.
+
+## C.3 Preliminary Analysis
+
+Before conducting the joint regression analysis, correlation coefficients are examined to identify preliminary relationships among the innovation measures, firm size and future abnormal returns.
+
+```{r, echo=FALSE}
+correlation_combined <- sample_combined %>%
+  select(
+    "Patent Quantity" = patent_count_ln,
+    "Patent Quality" = influential_score,
+    "RD Intensity" = rd_intensity,
+    "Firm Size" = firm_size,
+    "Future CAR" = lagged_car
+  ) %>%
+  cor(use = "complete.obs")
+
+kable(
+  correlation_combined,
+  caption = "Correlation Matrix",
+  booktabs = TRUE,
+  digits = 3,
+  align = "c"
+) %>%
+  kable_styling(
+    latex_options = "hold_position",
+    full_width = FALSE,
+    position = "center"
+  )
+```
+
+The relatively weak correlations among the three innovation measures suggest that they capture different dimensions of corporate innovation. Patent quantity exhibits a moderately positive correlation with firm size (0.578), while R&D intensity is negatively correlated with firm size (-0.334), highlighting the importance of controlling for firm size.
+
+Although all three innovation measures are positively correlated with future abnormal returns, the correlations are weak. Multiple regression analysis is therefore conducted to examine whether each measure provides incremental explanatory power after accounting for other factors.
+
+## C.4 Joint Regression Analysis
+
+Four sequential regression specifications are estimated to evaluate the incremental explanatory power of corporate innovation. Model (1) establishes the baseline relationship using patent quantity, while Models (2) and (3) sequentially introduce patent quality and R&D intensity. Model (4) further incorporates the interaction between patent quantity and R&D intensity.
+
+Although the standalone R&D intensity coefficient becomes negative after incorporating the interaction term, it represents the estimated relationship between R&D intensity and future abnormal returns when logged patent count equals zero. Since the combined sample excludes zero-patent observations, this coefficient should not be interpreted as the general relationship between R&D intensity and future abnormal returns.
+
+All specifications control for firm size and year fixed effects. The full regression specification is expressed as follows:
+
+$$
+\begin{aligned}
+CAR_{i,t+1} = {} & \alpha + \beta_1 Quantity_{i,t}
++ \beta_2 Quality_{i,t} + \beta_3 RD_{i,t} \\
+& + \beta_4 (Quantity_{i,t} \times RD_{i,t})
++ \beta_5 Size_{i,t} + \gamma_t + \varepsilon_{i,t}
+\end{aligned}
+$$
+```{r, include=FALSE}
+# Model 1 — Patent Quantity
+model1_combined <- lm(
+  lagged_car ~ patent_count_ln +
+    firm_size + factor(fyear),
+  data = sample_combined
+)
+
+# Model 2 — Add Patent Quality
+model2_combined <- lm(
+  lagged_car ~ patent_count_ln +
+    influential_score +
+    firm_size + factor(fyear),
+  data = sample_combined
+)
+
+# Model 3 — Add R&D Intensity
+model3_combined <- lm(
+  lagged_car ~ patent_count_ln +
+    influential_score + rd_intensity +
+    firm_size + factor(fyear),
+  data = sample_combined
+)
+
+# Model 4 — Add Interaction Effect
+model4_combined <- lm(
+  lagged_car ~ patent_count_ln +
+    influential_score + rd_intensity +
+    patent_rd +
+    firm_size + factor(fyear),
+  data = sample_combined
+)
+```
+
+```{r, results='asis', echo =FALSE}
+stargazer(
+  model1_combined,
+  model2_combined,
+  model3_combined,
+  model4_combined,
+  type = if (knitr::is_html_output()) "html" else "latex",
+  title = "Corporate Innovation and Future Stock Returns",
+  dep.var.labels = "Future CAR (+4M)",
+  covariate.labels = c(
+    "Logged Patent Count",
+    "Influential Score",
+    "RD Intensity",
+    "Patent x RD",
+    "Firm Size"
+  ),
+  order = c(
+    "^patent_count_ln$",
+    "^influential_score$",
+    "^rd_intensity$",
+    "^patent_rd$",
+    "^firm_size$"
+  ),
+  omit = "factor\\(fyear\\)",
+  add.lines = list(
+    c("Year Fixed Effects", "Yes", "Yes", "Yes", "Yes")
+  ),
+  digits = 4,
+  no.space = TRUE,
+  omit.stat = c("f", "ser"),
+  header = FALSE
+)
+```
+
+Model (1) reveals a positive and statistically significant coefficient of 0.0208 for logged patent count, consistent with H1. The coefficient remains relatively stable across Models (2) and (3), suggesting that the relationship is not fully explained by patent quality or R&D intensity.
+
+Introducing patent quality in Model (2) produces a statistically insignificant coefficient of 0.0068, while adjusted R² remains unchanged at 0.0617. This finding is consistent with H2's results, suggesting limited incremental explanatory power from early observable patent influence.
+
+In Model (3), R&D intensity exhibits a positive coefficient of 0.0700, significant at the 1% level. Model (4) further identifies a positive and significant interaction coefficient of 0.0817, providing additional support for H3. This suggests that the association between patent quantity and future abnormal returns becomes stronger as R&D intensity increases.
+
+Overall, adjusted R² increases from 0.0617 to 0.0634. Although the improvement is modest, R&D intensity and its interaction with patent quantity provide additional explanatory power, whereas patent quality contributes relatively little under the current measurement framework.
+
+## C.5 Limitations and Conclusion
+
+Overall, the combined analysis provides further support for H1 and H3 but insufficient evidence to support H2. Innovation output and investment appear to provide more consistent information about future abnormal returns than early observable patent influence.
+
+Nevertheless, the short citation observation window, restricted sample and potential sensitivity to extreme observations warrant caution when interpreting and generalising these findings.
+
+\newpage
+# Conclusion
+This study examines whether different dimensions of corporate innovation provide incremental information about future stock returns among publicly listed U.S. firms. Using patent, accounting and stock return data, we investigate three dimensions of innovation: patent quantity, patent quality and R&D intensity. Descriptive statistics, portfolio analysis, regression analysis and robustness checks are employed to evaluate their relationships with subsequent abnormal stock returns.
+
+The findings provide consistent evidence of a positive relationship between patent quantity and future abnormal stock returns. Firms with greater patent output generally earn higher subsequent abnormal returns, and this relationship remains statistically significant after controlling for firm size, fiscal-year effects, industry differences and additional accounting characteristics in the respective regression models. These results support H1 and suggest that patent quantity contains incremental information about future stock returns.
+
+In contrast, the evidence supporting patent quality is relatively limited. Although portfolios with positive influential scores generally outperform the zero-influence benchmark, the relationship is not strictly monotonic. Regression analysis reveals no statistically significant relationship between early observable patent influence and subsequent abnormal returns after controlling for patent quantity and firm size. Accordingly, H2 is not supported under the current measurement framework.
+
+The analysis of R&D intensity provides further insights into the relationship between corporate innovation and stock returns. The positive and statistically significant interaction between patent activity and R&D intensity provides preliminary support for H3, suggesting that the positive association between patent activity and future abnormal returns is stronger among firms with higher R&D intensity. This finding highlights the potential complementary roles of innovation output and research investment.
+
+The combined analysis reinforces these findings using a common sample. Patent quantity remains positively and significantly associated with future abnormal returns, while R&D intensity and its interaction with patent quantity provide additional explanatory power. In contrast, early observable patent influence contributes relatively little incremental explanatory power.
+
+Nevertheless, several limitations warrant consideration, including sample selection bias, the short citation observation window, sensitivity to extreme observations, limited regression explanatory power and potential dependence across firm-period observations. Furthermore, the observed statistical relationships do not establish causality or necessarily imply market inefficiency.
+
+Overall, patent quantity emerges as the most consistent explanatory variable among the innovation measures examined, while R&D intensity strengthens the patent–return relationship. Innovation output and research investment appear to provide more consistent information about future abnormal stock returns than early observable patent influence. These findings highlight the importance of considering multiple dimensions of corporate innovation when evaluating their relevance to financial market outcomes.
+
+\newpage
+# Data Cleaning and Master Dataset Construction
+
+## Step 1 — Extract the raw datasets from WRDS
+
+```{r datacleaningandmasterdatasetconstruction_setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  eval = FALSE
+)
+```
+
+
+```{r, eval = FALSE}
+wrds <- 
+dbConnect(
+Postgres(), 
+host = 'wrds-pgdata.wharton.upenn.edu',
+port = 9737,
+sslmode = 'require',
+dbname = 'wrds',
+user = Sys.getenv("WRDS_USERNAME"),
+password = Sys.getenv("WRDS_PASSWORD")
+)
+
+patents <-
+  wrds %>%
+  tbl(in_schema("wrdsapps_patents", "uspatents_meta")) %>%
+  filter(
+    grantdate >= as.Date("2011-01-01"),
+    grantdate <= as.Date("2019-12-31")
+  ) %>%
+  collect
+saveRDS(patents, 'patents.rds')
+
+patents.linktable <-
+  wrds %>%
+  tbl(in_schema("wrdsapps_patents", "uspatents_gvkey_linking")) %>%
+  collect
+
+saveRDS(patents.linktable, 'patentslinktable.rds')
+
+patents.citation <-
+  wrds %>%
+  tbl(in_schema("wrdsapps_patents", "uspatents_citations")) %>%
+  collect
+
+saveRDS(patents.citation, 'patentscitations.rds')
+
+patents.comp <-
+  wrds %>%
+  tbl(in_schema('comp','funda')) %>% 
+  filter(fyear >= 2010,
+    fyear <= 2021,
+    indfmt== 'INDL',
+    datafmt== 'STD',
+    consol== 'C',
+    popsrc== 'D'
+    ) %>%
+  select(
+gvkey, iid, tic, datadate, fyear, cusip, indfmt,datafmt, consol, popsrc, fyr, exchg,sich, curcd,
+ 
+  # Innovation Efficiency
+    xrd,
+  # Financial control variables
+    at, dp, sale, oiadp, ni, lt, dlc, dltt,
+  # Firm valuation
+    ceq, csho, prcc_f,
+# Industry and currency
+    sich, curcd
+) %>% 
+  collect
+
+saveRDS(patents.comp, 'patentscomp.rds')
+
+msf.patents <-
+wrds %>%
+tbl(in_schema('crsp', 'msf')) %>% 
+filter(
+date >= as.Date('2010-01-01'),
+date <= as.Date('2021-12-31')
+) %>%
+collect
+
+saveRDS(msf.patents,'msfpatents.rds')
+
+msi.patents <-
+wrds %>%
+tbl(in_schema('crsp','msi')) %>%
+filter(
+date >= as.Date('2010-01-01'),
+date <= as.Date('2021-12-31')
+) %>%
+collect
+
+saveRDS(msi.patents,'msipatents.rds')
+
+ccm <-
+wrds %>%
+tbl(in_schema('crsp','ccmxpf_lnkhist')) %>%
+filter(
+  linktype %in% c('LC','LU','LS'),
+  linkprim %in% c('C','P')
+) %>%
+mutate(
+linkenddt = ifelse( is.na(linkenddt), max(linkenddt, na.rm = TRUE), linkenddt
+  )
+) %>%
+rename(
+permno = lpermno
+) %>%
+select(
+  gvkey, permno, linkdt, linkenddt
+) %>%
+collect
+```
+
+## Step 2 — Load the source datasets
+
+```{r}
+patents <- readRDS("patents.rds")
+patentscomp <- readRDS("patentscomp.rds")
+patentslinktable <- readRDS("patentslinktable.rds")
+msfpatents<- readRDS("msfpatents.rds")
+patentscitation <- readRDS("patentscitations.rds")
+ccm <- readRDS("ccm.rds")
+msipatents <- readRDS("msipatents.rds")
+```
+
+## Step 3 — Prepare the patent and stock linking tables
+
+```{r}
+# merge patentslinktable with ccm for permno as we need to find the ccm connected with gvkey available in linktable. 
+linktable_crsp <- patentslinktable %>%
+  select(patnum, gvkey, link_bdate) %>% 
+  left_join(ccm, by = "gvkey",
+             relationship = "many-to-many") %>% 
+   filter(link_bdate >= linkdt,
+         link_bdate <= linkenddt)
+#identifying stock linkage
+
+#identifying assignees
+linktable_gvkey <- patentslinktable %>% 
+  distinct(patnum, gvkey)
+```
+
+
+## Step 4 — Construct the company name–GVKEY dictionary
+
+### 4.1 Separate single- and multiple-assignee patents and establish initial matches
+
+```{r}
+patents_single <- patents %>%
+  group_by(patnum) %>%
+  filter(n() == 1) %>%
+  ungroup()
+
+patents_multiple <- patents %>%
+  group_by(patnum) %>%
+  filter(n() > 1) %>%
+  ungroup()
+
+link_single <- patentslinktable %>%
+  group_by(patnum) %>%
+  filter(n() == 1) %>%
+  ungroup()
+
+matched_single <- patents_single %>%
+  inner_join(
+    link_single,
+    by = "patnum",
+    relationship = "one-to-one"
+  )
+
+#Checking
+matched_single %>% 
+  filter(!is.na(ee_ind_fname),
+         !is.na(gvkey))
+```
+
+
+### 4.2 Construct and validate the name–GVKEY dictionary
+
+```{r}
+#Make Dictionary
+dictionary <- matched_single %>%
+  distinct(ee_name, gvkey) 
+  
+dictionary_clean <- dictionary %>% 
+    group_by(ee_name) %>%
+  filter(n() == 1) %>%
+  ungroup()
+
+dictionary_problem <- dictionary %>% 
+  group_by(ee_name) %>% 
+  filter(n()>1) %>% 
+  arrange(ee_name)
+
+dictionary_check <- matched_single %>%
+  semi_join(dictionary_problem, by = "ee_name") %>%
+  group_by(ee_name, gvkey) %>%
+  summarise(
+    first_date = min(grantdate),
+    last_date = max(grantdate),
+    n_patents = n_distinct(patnum),
+    .groups = "drop"
+  ) %>%
+  arrange(ee_name, first_date)
+
+View(dictionary_check)
+
+#Some company names are linked to multiple GVKEYs with overlapping grant date ranges. To avoid incorrect matching, these company names are excluded from dictionary_clean. Only company names associated with a single GVKEY are retained for the dictionary.
+
+#checking
+patents %>%
+  filter(is.na(ee_name),
+         !is.na(ee_ind_fname)) %>%
+  inner_join(patentslinktable, by = "patnum")
+
+#All identified individual assignees are from multiple-assignee patents.
+
+matched_single %>%
+  filter(ee_role %in% c("04", "05", "14", "15"))
+
+#Therefore, no individual assignees in matched_single.
+```
+## Step 5 — Match patent assignees to firms
+
+### 5.1 Match single-assignee patents
+
+```{r}
+#Merge Single
+matched_single <- patents_single %>%
+  inner_join(
+    link_single,
+    by = "patnum",
+    relationship = "one-to-one"
+  )
+```
+
+### 5.2 Match multiple-assignee patents
+
+```{r}
+#Merge Multiple
+matched_multiple <- patents_multiple %>% 
+  filter(!ee_role %in% c("04","05","14","15"))
+
+matched_multiple1 <- matched_multiple %>%
+  inner_join(dictionary_clean, by = "ee_name") 
+
+matched_multiple2 <- matched_multiple1 %>%
+  semi_join(patentslinktable,
+            by = c("patnum", "gvkey"))
+```
+
+### 5.3 Combine single- and multiple-assignee matches
+
+```{r}
+#Merge Multiple and Single
+matched_all <- bind_rows(matched_single,
+                         matched_multiple2)
+```
+
+
+### 5.4 Investigate unmatched observations and calculate the matching rate
+
+```{r}
+# Unmatched Patent-GVKEY
+link_remaining <- patentslinktable %>%
+  anti_join(matched_all, by = c("patnum", "gvkey"))
+ 
+
+# Unmatched assignees
+patents_remaining <- patents %>%
+  semi_join(link_remaining, by = "patnum") %>%
+  anti_join(matched_all, by = c("patnum", "ee_number"))
+
+patents_remaining %>%
+  count(ee_role, ee_role_desc)
+
+# Calculate the matching rate
+n_distinct(matched_all$patnum, matched_all$gvkey) /
+  n_distinct(patentslinktable$patnum, patentslinktable$gvkey)
+
+#Most unmatched assignees are corporations, particularly foreign companies. They don't have a specifc gvkey to match or their name are not in the dictionary. To avoid incorrect patent–GVKEY assignments, uncertain matches are excluded from the final sample.
+```
+
+## Step 6 — Validate unique patent–firm pairs and save the patent pool
+
+### 6.1 Identify duplicate patent–GVKEY combinations
+
+```{r}
+#Check Duplicate Patent–GVKEY Combinations
+matched_all %>%
+  count(patnum, gvkey) %>%
+  filter(n > 1) %>%
+  arrange(desc(n))
+
+#Because 2 subsidaries under same structure may get the same patents
+
+#Checking
+duplicates <- matched_all %>%
+  group_by(patnum, gvkey) %>%
+  filter(n() > 1) %>%
+  ungroup() %>%
+  arrange(patnum, gvkey, ee_number)
+
+# Check grant date consistency among duplicate pairs
+matched_all %>%
+  group_by(patnum, gvkey) %>%
+  filter(n() > 1,
+         n_distinct(grantdate) > 1 |
+         any(is.na(grantdate))) %>%
+  ungroup()
+```
+
+### 6.2 Remove duplicate pairs and save the patent pool
+
+```{r}
+patent_pool <- matched_all %>%
+  distinct(patnum, gvkey, .keep_all = TRUE) %>% 
+  arrange(gvkey, patnum)
+
+# Confirm that no duplicate pairs remain
+patent_pool %>%
+  count(patnum, gvkey) %>%
+  filter(n > 1)
+
+saveRDS(patent_pool, "patent_pool.rds")
+#This is the patent pool that we used in the analysis
+```
+
+
+## Step 7 — Merge Compustat and CRSP and construct stock returns
+
+### 7.1 Prepare the financial and stock-return data
+
+#### 7.1.1 Reload the patent pool
+
+```{r}
+patent_pool <- readRDS("patent_pool.rds")
+```
+
+#### 7.1.2 Prepare the Compustat accounting data
+
+```{r}
+comp_clean <- patentscomp %>%
+  mutate(
+    gvkey = as.character(gvkey),
+    datadate = as.Date(datadate)
+  ) %>%
+  filter(
+    !is.na(gvkey),
+    !is.na(fyear),
+    !is.na(datadate)
+  ) %>%
+  distinct() %>%
+  arrange(gvkey, datadate)
+
+```
+
+
+#### 7.1.3 Merge CRSP monthly stock and market returns
+
+```{r}
+crsp <- msfpatents %>%
+  left_join(
+    msipatents %>%
+      select(date, vwretd),
+    by = "date"
+  ) %>%
+  mutate(
+  abn.ret = ret- vwretd,
+  year = year(date),
+  month = month(date)
+) %>%
+  arrange(permno, date) %>%
+  group_by(permno) %>%
+  mutate(
+  cum.return = rollapply(
+    ret, 12,
+    function(x) prod(1 + x) - 1,
+    align = "left", fill = NA
+  ),
+  cum.abn.ret = rollapply(
+    abn.ret, 12, sum,
+    align = "left", fill = NA
+  )
+) %>%
+  ungroup()
+
+#cum.return (Cumulative Raw Return): Measures the actual investment return over a 12-month holding period by compounding monthly stock returns. Compounding is used because each month's return is based on the accumulated investment value rather than the initial investment. cum.abn.ret (Cumulative Abnormal Return): Measures the cumulative performance of a stock relative to the market over a 12-month period by summing monthly abnormal returns (ret - vwretd). Summation is used because CAR measures cumulative excess performance rather than actual compounded investment returns.
+
+```
+
+#### 7.1.4 Check the continuity of 12-month return windows
+
+```{r}
+#Checking
+crsp <- crsp %>%
+  arrange(permno, date) %>%
+  group_by(permno) %>%
+  mutate(
+    month_id = year * 12 + month,
+    valid_12 = rollapply(
+      month_id, 12,
+      function(x) all(diff(x) == 1),
+      align = "left",
+      fill = NA
+    )
+  ) %>%
+  ungroup()
+```
+
+
+#### 7.1.5 Link Compustat to CRSP through CCM and define the lagged formation date
+
+```{r}
+comp_link <- patentscomp %>%
+  left_join(
+    ccm,
+    by = "gvkey",
+    relationship = "many-to-many"
+  ) %>%
+  filter(
+    datadate >= linkdt,
+    datadate <= linkenddt
+  ) %>%
+  mutate(
+    formation_date = datadate %m+% months(4), # 90 days disclosure so start on the fourth months
+    year = year(formation_date),
+    month = month(formation_date)
+  )
+```
+
+#### 7.1.6 Merge Compustat and CRSP: accounting data and future stock returns
+
+```{r}
+comp_crsp <- comp_link %>%
+  mutate(
+    immediate_date = datadate %m+% months(1),
+    immediate_year = year(immediate_date),
+    immediate_month = month(immediate_date)
+  ) %>%
+  left_join(
+    crsp %>%
+      select(
+        permno, year, month,
+        lagged_return = cum.return,
+        lagged_car = cum.abn.ret
+      ),
+    by = c("permno", "year", "month"),
+    relationship = "many-to-one"
+  ) %>%
+  left_join(
+    crsp %>%
+      select(
+        permno, year, month,
+        immediate_return = cum.return,
+        immediate_car = cum.abn.ret
+      ),
+    by = c(
+      "permno",
+      "immediate_year" = "year",
+      "immediate_month" = "month"
+    ),
+    relationship = "many-to-one"
+  )
+
+comp_crsp <- comp_crsp %>% 
+  mutate(
+    marketcap = csho * prcc_f
+  )
+```
+
+
+#### 7.1.7 Validate Compustat–CRSP matching and return availability
+
+```{r}
+nrow(patentscomp)
+nrow(comp_link)
+
+comp_unmatched <- patentscomp %>%
+  anti_join(
+    comp_link,
+    by = c("gvkey", "fyear", "datadate")
+  )
+
+nrow(comp_unmatched)
+
+unmatched_1 <- comp_unmatched %>%
+  anti_join(ccm, by = "gvkey")
+
+nrow(unmatched_1)
+#36384 rows are not matched with ccm table.
+
+#Checking
+unmatched_2 <- comp_unmatched %>%
+  semi_join(ccm, by = "gvkey")
+
+nrow(unmatched_2)
+
+comp_crsp %>%
+  summarise(
+    total = n(),
+    immediate_return_valid = sum(!is.na(immediate_return)),
+    immediate_car_valid = sum(!is.na(immediate_car)),
+    lagged_return_valid = sum(!is.na(lagged_return)),
+    lagged_car_valid = sum(!is.na(lagged_car))
+  )
+
+comp_crsp %>%
+  mutate(
+    month_gap = 
+      (year - year(datadate)) * 12 +
+      month - month(datadate)
+  ) %>%
+  count(month_gap)
+
+#36,384 observations have GVKEYs that do not exist in the CCM link table. 16,596 observations have GVKEYs that exist in the CCM link table but do not satisfy the effective linking date requirements.
+```
+
+
+#### 7.1.8 Save the merged Compustat–CRSP dataset
+
+```{r}
+saveRDS(comp_crsp, "comp_crsp.rds")
+comp_crsp <- readRDS("comp_crsp.rds")
+```
+
+
+### 7.2 Investigate missing future stock returns
+
+#### 7.2.1 Missing lagged returns (+4M) and immediate returns (+1M)
+
+```{r}
+#Checking
+## Step 7.2.1 – Missing Lagged Returns (+4M)
+crsp_unmatched <- comp_link %>%
+  anti_join(
+    crsp,
+    by = c("permno", "year", "month")
+  )
+
+nrow(crsp_unmatched)
+
+crsp_missing_lagged <- comp_crsp %>%
+  semi_join(
+    crsp,
+    by = c("permno", "year", "month")
+  ) %>%
+  summarise(
+    missing_return = sum(is.na(lagged_return)),
+    missing_car = sum(is.na(lagged_car))
+  )
+
+crsp_missing_lagged
+
+#Reason 1: No matching CRSP record (9409)
+#Reason 2: Matched successfully but missing CAR (11597)
+
+## Step 7.2.2 – Missing Immediate Returns (+1M)
+crsp_unmatched_immediate <- comp_crsp %>%
+  anti_join(
+    crsp,
+    by = c(
+      "permno",
+      "immediate_year" = "year",
+      "immediate_month" = "month"
+    )
+  )
+
+nrow(crsp_unmatched_immediate)
+comp_crsp %>%
+  semi_join(
+    crsp,
+    by = c(
+      "permno",
+      "immediate_year" = "year",
+      "immediate_month" = "month"
+    )
+  ) %>%
+  summarise(
+    missing_return = sum(is.na(immediate_return)),
+    missing_car = sum(is.na(immediate_car))
+  )
+
+```
+
+## Step 8 — Match patent grants to fiscal reporting periods
+
+### 8.1 Reload the patent pool and Construct preliminary fiscal-period boundaries
+
+```{r}
+patent_pool <- readRDS("patent_pool.rds")
+comp_crsp <- comp_crsp %>%
+  mutate(
+    fiscal_start = datadate %m-% months(12) + days(1)
+  )
+```
+
+### 8.3 Perform the initial patent-to-fiscal-period match
+
+```{r}
+patent_fiscal <- patent_pool %>%
+  inner_join(
+    comp_crsp %>%
+      select(gvkey, fyear, fiscal_start, datadate),
+    by = join_by(
+      gvkey,
+      grantdate >= fiscal_start,
+      grantdate <= datadate ##### here we use the actual date range
+    )
+  )
+```
+
+### 8.4 Identify duplicate fiscal-period assignments
+
+```{r}
+#Check duplicate patnum that belongs to two fiscal year
+nrow(patent_pool)
+nrow(patent_fiscal)
+
+patent_fiscal %>%
+  count(patnum, gvkey) %>%
+  filter(n > 1)
+```
+
+### 8.5 Investigate the 53 duplicate patent–GVKEY combinations
+
+```{r}
+duplicate_patents <- patent_fiscal %>%
+  count(patnum, gvkey) %>%
+  filter(n > 1)
+
+patent_fiscal %>%
+  semi_join(
+    duplicate_patents,
+    by = c("patnum", "gvkey")
+  ) %>%
+  select(
+    patnum, gvkey, grantdate,
+    fyear, fiscal_start, datadate
+  ) %>%
+  arrange(gvkey, patnum, fyear)
+
+#Here is to check whether a patent is grant in 2 fiscal years as the company change their fiscal year period.
+```
+
+### 8.6 Correct overlapping fiscal-period boundaries
+
+```{r}
+fiscal_periods <- patentscomp %>%
+  select(gvkey, datadate) %>%
+  distinct() %>%
+  arrange(gvkey, datadate) %>%
+  group_by(gvkey) %>%
+  mutate(
+    previous_datadate = lag(datadate),
+
+    fiscal_start = datadate %m-% months(12) + days(1),
+
+    fiscal_start = if_else(
+      !is.na(previous_datadate) &
+        fiscal_start <= previous_datadate,
+      previous_datadate + days(1),
+      fiscal_start
+    )
+  ) %>%
+  ungroup()
+```
+
+
+### 8.7 Calculate fiscal-period durations
+
+```{r}
+fiscal_periods <- fiscal_periods %>%
+  mutate(
+    period_days = as.numeric(datadate - fiscal_start) + 1,
+    period_months =
+      (year(datadate) - year(fiscal_start)) * 12 +
+      month(datadate) - month(fiscal_start) + 1
+  )
+```
+
+
+### 8.8 Validate period durations and gaps between fiscal year-ends
+
+```{r}
+#Checking
+fiscal_periods %>%
+  summarise(
+    total = n(),
+    regular = sum(period_months == 12, na.rm = TRUE),
+    irregular = sum(period_months != 12, na.rm = TRUE),
+    missing = sum(is.na(period_months)),
+    irregular_pct = irregular / total * 100
+  )
+
+fiscal_periods %>%
+  filter(period_months > 12) %>%
+  select(
+    gvkey,
+    previous_datadate,
+    fiscal_start,
+    datadate,
+    period_days,
+    period_months
+  )
+
+fiscal_periods <- fiscal_periods %>%
+  mutate(
+    previous_gap_months =
+      (year(datadate) - year(previous_datadate)) * 12 +
+      month(datadate) - month(previous_datadate)
+  )
+
+fiscal_periods %>%
+  count(previous_gap_months) %>%
+  print(n = Inf)
+```
+
+### 8.9 Identify regular fiscal periods
+
+```{r}
+fiscal_periods <- fiscal_periods %>%
+  mutate(
+    regular_period = between(period_days, 365, 366)
+  )
+
+fiscal_periods %>%
+  count(regular_period)
+```
+
+
+### 8.10 Verify corrected start dates for affected companies
+
+```{r}
+#Checking if the fiscal start date is updated
+fiscal_periods %>%
+  semi_join(
+    duplicate_patents,
+    by = "gvkey"
+  ) %>%
+  mutate(
+    original_start = datadate %m-% months(12) + days(1)
+  ) %>%
+  filter(
+    original_start != fiscal_start
+  ) %>%
+  select(
+    gvkey,
+    previous_datadate,
+    original_start,
+    fiscal_start,
+    datadate
+  ) %>%
+  arrange(gvkey, datadate)
+```
+
+### 8.11 Update fiscal periods in the Compustat–CRSP dataset
+
+```{r}
+comp_crsp <- comp_crsp %>%
+  select(-any_of(c(
+    "fiscal_start",
+    "period_days",
+    "period_months",
+    "regular_period",
+    "previous_gap_months"
+  ))) %>%
+  left_join(
+    fiscal_periods %>%
+      select(
+        gvkey, datadate, fiscal_start,
+        period_days, period_months,
+        regular_period, previous_gap_months
+      ),
+    by = c("gvkey", "datadate")
+  )
+```
+
+
+### 8.12 Repeat the patent-to-fiscal-period match
+
+```{r}
+patent_fiscal <- patent_pool %>%
+  inner_join(
+    comp_crsp %>%
+      select(
+        gvkey, fyear, fiscal_start, datadate,
+        period_days, regular_period
+      ),
+    by = join_by(
+      gvkey,
+      grantdate >= fiscal_start,
+      grantdate <= datadate
+    )
+  )
+```
+
+
+### 8.13 Verify that duplicate fiscal-period assignments are resolved
+
+```{r}
+#Checking
+patent_fiscal %>%
+  count(patnum, gvkey) %>%
+  filter(n > 1)
+```
+
+### 8.14 Identify unmatched patents and reasons for unmatched patent–firm pairs
+
+```{r}
+patent_unmatched <- patent_pool %>%
+  anti_join(
+    patent_fiscal,
+    by = c("patnum", "gvkey")
+  ) 
+nrow(patent_unmatched)
+
+patent_unmatched_1 <- patent_unmatched %>%
+  anti_join(comp_crsp, by = "gvkey")
+
+nrow(patent_unmatched_1)
+
+patent_unmatched_2 <- patent_unmatched %>%
+  semi_join(comp_crsp, by = "gvkey")
+
+nrow(patent_unmatched_2)
+
+#701,739 patent–company observations could not be matched with the Compustat–CRSP dataset. Among these observations, 624,299 have GVKEYs that do not exist in the merged Compustat–CRSP dataset, while the remaining 77,440 have valid GVKEYs but cannot be matched to any retained fiscal period.
+```
+
+
+### 8.16 Unmatched patent observations and sample limitations
+
+```{r}
+#These observations are excluded from the subsequent analysis because they cannot be reliably incorporated into the firm-year research sample. Limitation: The exclusion of approximately 47.93% of the initial patent–firm pairs may introduce sample selection bias if unmatched firms systematically differ from matched firms in terms of firm size, innovation activity or financial performance. Consequently, the findings may not be generalizable to all patent-producing firms. Nevertheless, this restriction is necessary to ensure consistent matching between patent activity, financial information and subsequent stock returns. The results should therefore be interpreted within the context of firms and fiscal periods that can be successfully matched across the databases.
+
+```
+
+## Step 9 — Aggregate patent counts and construct the master dataset
+
+### 9.1 Save and reload the matched patent–fiscal-period dataset
+
+
+```{r}
+saveRDS(patent_fiscal, "patent_fiscal.rds")
+patent_fiscal <- readRDS("patent_fiscal.rds")
+```
+
+### 9.2 Count distinct patents by firm and fiscal year-end
+
+```{r}
+patent_count <- patent_fiscal %>%
+  group_by(gvkey, datadate) %>%
+  summarise(
+    patent_count = n_distinct(patnum)
+  ) %>% 
+  ungroup()
+```
+
+### 9.3 Construct the master dataset and retain zero-patent observations
+
+```{r}
+master <- comp_crsp %>%
+  left_join(
+    patent_count,
+    by = c("gvkey", "datadate"),
+    relationship = "one-to-one"
+  ) %>%
+  mutate(
+    patent_coverage =
+      fiscal_start >= as.Date("2011-01-01") &
+      datadate <= as.Date("2019-12-31"),
+    patent_count = if_else(
+      patent_coverage,
+      coalesce(patent_count, 0L),
+      patent_count
+    )
+  )
+```
+
+
+### 9.4 Check the master dataset and patent coverage
+
+```{r}
+#Checking
+comp_crsp %>%
+  count(gvkey, datadate) %>%
+  filter(n > 1)
+
+patent_count %>%
+  count(gvkey, datadate) %>%
+  filter(n > 1)
+
+master %>%
+  count(patent_coverage, is.na(patent_count))
+```
+
+## Step 10 — Restrict the sample and export the final datasets
+
+### 10.1 Restrict to fiscal periods covered by the patent data
+
+```{r}
+master_filtered <- master %>%
+  filter(patent_coverage == TRUE)
+```
+
+
+### 10.2 Save the full and patent coverage-filtered master datasets
+
+```{r}
+saveRDS(master, "master.rds")
+saveRDS(master_filtered, "master_filtered.rds")
+```

@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Corporate Innovation and Stock Returns</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#1f2933;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}main{max-width:920px;margin:32px auto;padding:32px 42px;background:white;border:1px solid #d8dee4;border-radius:12px}h1{font-size:36px;line-height:1.2;margin:12px 0;color:#173e60}h2{font-size:22px;margin:30px 0 12px;border-bottom:1px solid #d8dee4;padding-bottom:8px}a{color:#1f4e79}nav{display:flex;gap:18px;flex-wrap:wrap;font-size:14px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:9px 14px;border-bottom:1px solid #d8dee4}th{background:#e8f0f8}li{margin:9px 0}.action{display:inline-block;background:#1f4e79;color:white;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:600}footer{font-size:13px;color:#59636e;margin-top:28px}@media(max-width:650px){main{margin:0;padding:20px;border-radius:0}h1{font-size:29px}th,td{padding:8px}}</style></head><body><main><nav><a id="back" href="../01-personal-website/index.html">← Personal website</a><a id="code" href="#" hidden>GitHub repository</a></nav><h1 id="corporate-innovation-and-stock-returns">Corporate Innovation and
+Stock Returns</h1>
+<p><em>ACCT3112 final group project · December 2026 · Public portfolio
+adaptation</em></p>
+<h2 id="research-question">Research question</h2>
+<p>Do patent quantity, early observable patent influence and R&amp;D
+intensity provide information about future stock returns among publicly
+listed U.S. firms?</p>
+<h2 id="data-and-methodology">Data and methodology</h2>
+<p>The group combined U.S. patent records, Compustat financial
+information and CRSP stock and market returns through WRDS. The patent
+coverage period is 2011–2019. H1 includes 60,845 firm-year observations
+across 10,674 firms, including observations with zero matched patents.
+We matched grants to actual fiscal periods, linked firm identifiers
+across databases, and constructed 12-month cumulative abnormal returns
+(CAR) as the sum of monthly stock returns minus CRSP value-weighted
+market returns. H1 evaluates both one- and four-month formation lags;
+H2, H3 and the joint analysis use the four-month lag. Methods include
+descriptive statistics, portfolio sorting, regressions and robustness
+checks.</p>
+<h2 id="main-findings">Main findings</h2>
+<ul>
+<li><strong>H1 — Patent quantity:</strong> The highest patent-count
+portfolio (Q5) outperformed the zero-patent portfolio (D0) by 8.59 and
+8.48 percentage points in immediate and lagged CAR respectively. The
+positive association persisted in the reported regressions with firm
+size, year effects and additional controls.</li>
+<li><strong>H2 — Patent quality:</strong> Early observable forward
+citations per patent provided limited incremental explanatory power. The
+regression evidence did not support H2 under the measurement framework
+used.</li>
+<li><strong>H3 — R&amp;D intensity:</strong> The positive interaction
+between patent activity and R&amp;D intensity provided preliminary
+support for the hypothesis that R&amp;D intensity strengthens the
+patent–return association.</li>
+</ul>
+<h2 id="portfolio-results-h1">Portfolio results (H1)</h2>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Portfolio</th>
+<th style="text-align: right;">Mean CAR (+1M), %</th>
+<th style="text-align: right;">Mean CAR (+4M), %</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">D0</td>
+<td style="text-align: right;">-3.77</td>
+<td style="text-align: right;">-3.02</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Q1</td>
+<td style="text-align: right;">-0.89</td>
+<td style="text-align: right;">0.90</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Q2</td>
+<td style="text-align: right;">0.74</td>
+<td style="text-align: right;">0.84</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Q3</td>
+<td style="text-align: right;">3.17</td>
+<td style="text-align: right;">5.11</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Q4</td>
+<td style="text-align: right;">4.29</td>
+<td style="text-align: right;">4.47</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Q5</td>
+<td style="text-align: right;">4.82</td>
+<td style="text-align: right;">5.46</td>
+</tr>
+</tbody>
+</table>
+<p>Source: submitted group report, Table 3. D0 denotes zero matched
+patents; Q1–Q5 rank positive-patent observations within fiscal years.
+Returns are averaged across years with equal year weights.</p>
+<figure style="margin:22px 0"><svg role="img" aria-label="Portfolio abnormal returns by patent group, generally increasing from D0 to Q5" viewBox="0 0 650 320" width="100%" xmlns="http://www.w3.org/2000/svg"><line x1="60" x2="610" y1="282" y2="282" stroke="#e5e7eb"/><text x="48" y="286" text-anchor="end" font-size="12">-4%</text><line x1="60" x2="610" y1="236" y2="236" stroke="#e5e7eb"/><text x="48" y="240" text-anchor="end" font-size="12">-2%</text><line x1="60" x2="610" y1="190" y2="190" stroke="#9ca3af"/><text x="48" y="194" text-anchor="end" font-size="12">0%</text><line x1="60" x2="610" y1="144" y2="144" stroke="#e5e7eb"/><text x="48" y="148" text-anchor="end" font-size="12">2%</text><line x1="60" x2="610" y1="98" y2="98" stroke="#e5e7eb"/><text x="48" y="102" text-anchor="end" font-size="12">4%</text><line x1="60" x2="610" y1="52" y2="52" stroke="#e5e7eb"/><text x="48" y="56" text-anchor="end" font-size="12">6%</text><text x="75" y="301" text-anchor="middle" font-size="13">D0</text><text x="175" y="301" text-anchor="middle" font-size="13">Q1</text><text x="275" y="301" text-anchor="middle" font-size="13">Q2</text><text x="375" y="301" text-anchor="middle" font-size="13">Q3</text><text x="475" y="301" text-anchor="middle" font-size="13">Q4</text><text x="575" y="301" text-anchor="middle" font-size="13">Q5</text><polyline fill="none" stroke="#286090" stroke-width="3" points="75,276.71 175,210.47 275,172.98 375,117.09 475,91.33 575,79.13999999999999"/><circle cx="75" cy="276.71" r="4" fill="#286090"/><circle cx="175" cy="210.47" r="4" fill="#286090"/><circle cx="275" cy="172.98" r="4" fill="#286090"/><circle cx="375" cy="117.09" r="4" fill="#286090"/><circle cx="475" cy="91.33" r="4" fill="#286090"/><circle cx="575" cy="79.13999999999999" r="4" fill="#286090"/><polyline fill="none" stroke="#16867e" stroke-width="3" points="75,259.46 175,169.3 275,170.68 375,72.47 475,87.19000000000001 575,64.42"/><circle cx="75" cy="259.46" r="4" fill="#16867e"/><circle cx="175" cy="169.3" r="4" fill="#16867e"/><circle cx="275" cy="170.68" r="4" fill="#16867e"/><circle cx="375" cy="72.47" r="4" fill="#16867e"/><circle cx="475" cy="87.19000000000001" r="4" fill="#16867e"/><circle cx="575" cy="64.42" r="4" fill="#16867e"/><text x="100" y="22" fill="#286090" font-size="13">● CAR +1M</text><text x="250" y="22" fill="#16867e" font-size="13">● CAR +4M</text></svg><figcaption style="font-size:13px;color:#59636e">Portfolio mean 12-month cumulative abnormal returns; reproduced from Table 3 of the submitted report.</figcaption></figure><h2 id="limitations">Limitations</h2>
+<p>Sample selection, a short citation observation window, sensitivity to
+extreme observations, limited regression explanatory power and potential
+dependence across firm-period observations warrant caution. The results
+are associations, not causal evidence or proof of market
+inefficiency.</p>
+<h2 id="full-report-and-reproducibility">Full report and
+reproducibility</h2>
+<p><a href="report.pdf">Read the full group report (PDF, member details
+removed)</a>. This public portfolio adaptation is based on the submitted
+report. The <a href="analysis.Rmd">original analysis source (R Markdown)</a> is included with privacy and output-format adjustments. This public HTML report presents the submitted findings; it is not a fresh execution of the analysis. No licensed source data are included.</p>
+<p><a class="action" href="report.pdf">Read full report (PDF)</a></p><footer>Academic group project · Public portfolio adaptation · December 2026</footer></main><script>if(location.hostname.endsWith(".github.io")){document.getElementById("back").href="/";let a=document.getElementById("code");a.href="https://github.com/"+location.hostname.slice(0,-10)+"/patents-and-stock-returns";a.hidden=false;}</script></body></html>
